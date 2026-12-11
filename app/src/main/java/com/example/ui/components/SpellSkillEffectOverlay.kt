@@ -711,8 +711,8 @@ private fun SpellSkillVfxLayer(
             ) {
                 if (portraitRes != null) {
                     val isFullFrame = isFullFrameCardArt(event.card.id)
-                    Image(
-                        painter = painterResource(id = portraitRes),
+                    AsyncDrawableImage(
+                        resId = portraitRes,
                         contentDescription = null,
                         contentScale = if (isFullFrame) ContentScale.Fit else ContentScale.Crop,
                         modifier = Modifier

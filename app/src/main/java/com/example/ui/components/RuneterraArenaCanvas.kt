@@ -199,8 +199,8 @@ fun LorScreenBackdrop(
             .fillMaxSize()
             .background(ObsidianBg)
     ) {
-        Image(
-            painter = painterResource(id = R.drawable.img_board_stone_bg),
+        AsyncDrawableImage(
+            resId = R.drawable.img_board_stone_bg,
             contentDescription = null,
             contentScale = ContentScale.Crop,
             alpha = 0.24f,
@@ -260,8 +260,8 @@ fun FreljordBattlefieldBackground(
             .fillMaxSize()
             .background(ObsidianBg)
     ) {
-        Image(
-            painter = painterResource(id = R.drawable.img_board_arena_bg),
+        AsyncDrawableImage(
+            resId = R.drawable.img_board_arena_bg,
             contentDescription = null,
             contentScale = ContentScale.Crop,
             alpha = 1f,

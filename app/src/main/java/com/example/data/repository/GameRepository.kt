@@ -19,33 +19,42 @@ import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.io.IOException
 
 class GameRepository(
     private val dao: GameDao,
-    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val appContext: Context? = null
 ) {
-    private val moshi = Moshi.Builder()
-        .addLast(KotlinJsonAdapterFactory())
-        .build()
-    private val runStateAdapter = moshi.adapter(RunState::class.java)
+    private val moshi: Moshi by lazy {
+        Moshi.Builder()
+            .addLast(KotlinJsonAdapterFactory())
+            .build()
+    }
+    private val runStateAdapter by lazy {
+        moshi.adapter(RunState::class.java)
+    }
 
     val championLoadouts: Flow<Map<String, ChampionLoadout>> =
-        dao.observeChampionLoadouts().map { list ->
-            list.associate { it.championId to it.toDomain() }
-        }
+        dao.observeChampionLoadouts()
+            .map { list -> list.associate { it.championId to it.toDomain() } }
+            .flowOn(ioDispatcher)
 
     val legendProfile: Flow<LegendProfile> =
-        dao.observePlayerMeta().map { it?.toDomain() ?: LegendProfile() }
+        dao.observePlayerMeta()
+            .map { it?.toDomain() ?: LegendProfile() }
+            .flowOn(ioDispatcher)
 
     val activeSavedRun: Flow<RunState?> =
-        dao.observeSavedRun().map { entity ->
-            entity?.let { deserializeRunState(it.runJson) }
-        }
+        dao.observeSavedRun()
+            .map { entity -> entity?.let { deserializeRunState(it.runJson) } }
+            .flowOn(ioDispatcher)
 
     suspend fun ensureSeeded() = withContext(ioDispatcher) {
+        appContext?.let { CardCatalog.ensureLocalized(it) }
         val validRelicSet = CardCatalog.relics.map { it.id }.toSet()
         val seededRelicIds = com.example.model.RelicLoadoutLogic.defaultOwnedRelicIds()
         val existingMeta = dao.getPlayerMeta()
@@ -214,12 +223,14 @@ class GameRepository(
         private var INSTANCE: GameRepository? = null
 
         fun getInstance(context: Context): GameRepository {
-            CardCatalog.ensureLocalized(context.applicationContext ?: context)
+            val appCtx = context.applicationContext ?: context
             return INSTANCE ?: synchronized(this) {
-                val db = GameDatabase.getDatabase(context)
-                val instance = GameRepository(db.gameDao())
-                INSTANCE = instance
-                instance
+                INSTANCE ?: run {
+                    val db = GameDatabase.getDatabase(appCtx)
+                    val instance = GameRepository(db.gameDao(), appContext = appCtx)
+                    INSTANCE = instance
+                    instance
+                }
             }
         }
     }

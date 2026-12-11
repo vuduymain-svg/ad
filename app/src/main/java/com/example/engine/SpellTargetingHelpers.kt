@@ -199,6 +199,7 @@ internal fun handCardEffectivePower(state: CombatState, card: HandCardInstance):
     var pow = basePow + card.bonusPower + card.attachedItems.sumOf { it.bonusPower }
     if (tmpl.id == "card_encroaching_mist") pow += state.playerMistStatBonus
     if (tmpl.id == "card_viego") pow += state.playerViegoStatBonus
+    if (tmpl.id == "card_living_shadow") pow += state.playerLivingShadowStatBonus
     if (tmpl.isChampion) {
         pow = maxOf(0, pow + state.equippedRelics.sumOf { it.bonusPower })
     } else if (tmpl.isDragon && state.equippedRelics.any { it.id == "R0080" }) {

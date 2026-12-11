@@ -1,7 +1,7 @@
 package com.example.model
 
 /**
- * Catalog of 29 Relics (26 Rare, and 3 Epic: Binh Đoàn Vệ Binh, Đệ Tử Bóng Đêm, Dinner Invitation).
+ * Catalog of 30 Relics (26 Rare, and 4 Epic: Binh Đoàn Vệ Binh, Đệ Tử Bóng Đêm, Dinner Invitation, Song Trảo Bóng Tối).
  * Every relic has Vietnamese localization, full gameplay implementation, and custom hexagonal artwork.
  */
 object RelicCatalog {
@@ -202,6 +202,15 @@ object RelicCatalog {
             rarity = Rarity.EPIC,
             description = "+0|+2 • Thư mời dự tiệc tối\nPlay (Khi đánh ra từ tay): Triệu hồi ngẫu nhiên 1 tùy tùng Crimson và tạo 1 lá Huyết Thuật trên tay.",
             bonusHealth = 2
+        ),
+        RelicTemplate(
+            id = "R0191",
+            name = "Song Trảo Bóng Tối",
+            rarity = Rarity.EPIC,
+            description = "+1|+3 và Bất Tử.\nSức Mạnh (kích hoạt kể cả khi không trên sân): Nếu người mang là Zed, khi đồng minh Phân Thân Bóng Tối xuất hiện, ban +1|+1 cho đồng minh Phân Thân Bóng Tối ở mọi nơi. Đầu mỗi vòng, Phân Thân Bóng Tối đầu tiên xuất hiện nhận thêm 1 đặc điểm ngẫu nhiên.",
+            bonusPower = 1,
+            bonusHealth = 3,
+            grantedKeyword = Keyword.DEATHLESS
         )
     )
 }

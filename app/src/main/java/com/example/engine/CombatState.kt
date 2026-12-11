@@ -226,6 +226,8 @@ data class CombatState(
     val enemyViegoStatBonus: Int = 0,
     val playerMistStatBonus: Int = 0,
     val playerViegoStatBonus: Int = 0,
+    val playerLivingShadowStatBonus: Int = 0,
+    val livingShadowRandomKeywordGrantedThisRound: Boolean = false,
     val enemyAllyDiedThisRound: Boolean = false,
     val playerAllyDiedThisRound: Boolean = false,
     val playerAlliesDiedCountThisRound: Int = 0,
@@ -405,11 +407,13 @@ data class CombatState(
         val stats = tmpl.effectiveStats(card.attachedItems)
         val extraPow = (if (tmpl.id == "card_encroaching_mist") playerMistStatBonus else 0) +
             (if (tmpl.id == "card_viego") playerViegoStatBonus else 0) +
+            (if (tmpl.id == "card_living_shadow") playerLivingShadowStatBonus else 0) +
             (if (tmpl.keywords.contains(Keyword.LURK) || card.extraKeywords.contains(Keyword.LURK)) playerLurkBonus else 0) +
             (if (tmpl.isChampion && leveledUpPlayerChampionIds.contains(tmpl.id)) tmpl.levelUpPowerBonus else 0) +
             tmpl.spiritStacks
         val extraHp = (if (tmpl.id == "card_encroaching_mist") playerMistStatBonus else 0) +
             (if (tmpl.id == "card_viego") playerViegoStatBonus else 0) +
+            (if (tmpl.id == "card_living_shadow") playerLivingShadowStatBonus else 0) +
             (if (tmpl.isChampion && leveledUpPlayerChampionIds.contains(tmpl.id)) tmpl.levelUpHealthBonus else 0) +
             tmpl.spiritStacks
         val totalPow = stats.effectivePower + card.bonusPower + extraPow

@@ -66,6 +66,7 @@ import com.example.model.DeckCardEntry
 import com.example.model.ItemTemplate
 import com.example.model.RunState
 import com.example.model.effectiveStats
+import com.example.ui.components.AsyncDrawableImage
 import com.example.ui.components.CurrencyPill
 import com.example.ui.components.LorMetalTone
 import com.example.ui.components.LorMetallicPanel
@@ -281,8 +282,8 @@ internal fun RunDeckDialog(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     if (artRes != null) {
-                                        Image(
-                                            painter = painterResource(id = artRes),
+                                        AsyncDrawableImage(
+                                            resId = artRes,
                                             contentDescription = card.name,
                                             contentScale = ContentScale.Crop,
                                             modifier = Modifier.fillMaxSize()
@@ -471,8 +472,8 @@ internal fun LandscapeCompactCardTile(
                         .border(1.dp, BorderSubtle, RoundedCornerShape(GameRadius.control)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Image(
-                        painter = painterResource(id = artRes),
+                    AsyncDrawableImage(
+                        resId = artRes,
                         contentDescription = template.name,
                         contentScale = if (isFullFrameCardArt(template.id)) ContentScale.Fit else ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
@@ -591,8 +592,8 @@ internal fun DeckTargetGridRow(
                 contentAlignment = Alignment.Center
             ) {
                 if (artRes != null) {
-                    Image(
-                        painter = painterResource(id = artRes),
+                    AsyncDrawableImage(
+                        resId = artRes,
                         contentDescription = card.name,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()

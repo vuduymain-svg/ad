@@ -1740,6 +1740,7 @@ internal object RoundEngine {
             pendingScoutRally = false,
             playerLurkTriggeredThisRound = false,
             enemyLurkTriggeredThisRound = false,
+            livingShadowRandomKeywordGrantedThisRound = false,
             roundSupportPowerBuffs = emptyMap(),
             roundSupportHealthBuffs = emptyMap(),
             roundSupportKeywords = emptyMap(),

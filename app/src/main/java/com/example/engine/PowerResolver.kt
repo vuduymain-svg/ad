@@ -682,6 +682,85 @@ internal object PowerResolver {
             s = triggerLissandra3StarAdvanceAndDiscount(s, logs, "Triệu hồi ${tmpl.name}", rng)
         }
 
+        // R0191 (Song Trảo Bóng Tối): Nếu người mang là Zed, kích hoạt kể cả khi Zed không trên sân
+        if (isAllyUnit && tmpl.id == "card_living_shadow") {
+            s = triggerZedRelicOnLivingShadowSummon(s, unitId, logs, rng)
+        }
+
+        return s
+    }
+
+    fun triggerZedRelicOnLivingShadowSummon(
+        state: CombatState,
+        unitId: String,
+        logs: MutableList<String>,
+        rng: Random = Random.Default
+    ): CombatState {
+        if (state.championId != "champ_zed") return state
+        val shadowRelicCount = state.equippedRelics.count { it.id == "R0191" }
+        if (shadowRelicCount <= 0) return state
+
+        var s = state.copy(
+            playerLivingShadowStatBonus = state.playerLivingShadowStatBonus + shadowRelicCount,
+            playerBoard = state.playerBoard.map { u ->
+                if (u.template.id == "card_living_shadow") {
+                    RoundEngine.applyPluckyPoroEmpowerment(
+                        u.copy(
+                            power = u.power + shadowRelicCount,
+                            health = u.health + shadowRelicCount,
+                            maxHealth = u.maxHealth + shadowRelicCount,
+                            modifierNotes = u.modifierNotes + com.example.model.CardModifierEntry(
+                                source = "Song Trảo Bóng Tối",
+                                powerDelta = shadowRelicCount,
+                                healthDelta = shadowRelicCount
+                            )
+                        )
+                    )
+                } else u
+            }
+        )
+        logs.add("Song Trảo Bóng Tối ban +$shadowRelicCount|+$shadowRelicCount cho đồng minh Phân Thân Bóng Tối ở mọi nơi!")
+
+        if (!s.livingShadowRandomKeywordGrantedThisRound) {
+            val liveUnit = s.playerBoard.find { it.instanceId == unitId }
+            if (liveUnit != null) {
+                val pool = Keyword.sharablePool.filterNot { it in liveUnit.keywords }.ifEmpty { Keyword.sharablePool }
+                val rolledKw = pool.random(rng)
+                var spiritDelta = 0
+                val nextImpactStacks = if (rolledKw == Keyword.IMPACT) liveUnit.impactStacks + 1 else liveUnit.impactStacks
+                val nextSpiritStacks = if (rolledKw == Keyword.SPIRIT) {
+                    spiritDelta = 1
+                    liveUnit.spiritStacks + 1
+                } else liveUnit.spiritStacks
+                val updatedUnit = RoundEngine.applyPluckyPoroEmpowerment(
+                    liveUnit.copy(
+                        power = liveUnit.power + spiritDelta,
+                        health = liveUnit.health + spiritDelta,
+                        maxHealth = liveUnit.maxHealth + spiritDelta,
+                        keywords = liveUnit.keywords + rolledKw,
+                        impactStacks = nextImpactStacks,
+                        spiritStacks = nextSpiritStacks,
+                        hasBarrier = liveUnit.hasBarrier || rolledKw == Keyword.BARRIER,
+                        hasSpellShield = liveUnit.hasSpellShield || rolledKw == Keyword.SPELLSHIELD,
+                        hasDeathless = liveUnit.hasDeathless || rolledKw == Keyword.DEATHLESS,
+                        modifierNotes = liveUnit.modifierNotes + com.example.model.CardModifierEntry(
+                            source = "Song Trảo Bóng Tối",
+                            powerDelta = spiritDelta,
+                            healthDelta = spiritDelta,
+                            detail = rolledKw.displayName
+                        )
+                    )
+                )
+                s = s.copy(
+                    playerBoard = s.playerBoard.map { if (it.instanceId == unitId) updatedUnit else it },
+                    livingShadowRandomKeywordGrantedThisRound = true,
+                    playerUniqueKeywordsSeen = if (rolledKw.isSharablePositive) {
+                        s.playerUniqueKeywordsSeen + rolledKw
+                    } else s.playerUniqueKeywordsSeen
+                )
+                logs.add("Song Trảo Bóng Tối ban đặc điểm ${rolledKw.displayName} cho ${liveUnit.template.name} đầu tiên trong vòng!")
+            }
+        }
         return s
     }
 

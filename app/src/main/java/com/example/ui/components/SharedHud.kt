@@ -154,8 +154,8 @@ fun ChampionAvatarBadge(
                 championId == "champ_vladimir" ||
                 championId == "champ_zed" ||
                 championId == "champ_xin_zhao"
-            Image(
-                painter = painterResource(id = res),
+            AsyncDrawableImage(
+                resId = res,
                 contentDescription = "Ảnh $name",
                 contentScale = if (isFullFrame) ContentScale.Fit else ContentScale.Crop,
                 modifier = Modifier

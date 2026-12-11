@@ -92,6 +92,7 @@ import com.example.model.ChampionTemplate
 import com.example.model.LegendProfile
 import com.example.model.Region
 import com.example.model.RunState
+import com.example.ui.components.AsyncDrawableImage
 import com.example.ui.components.ChampionAvatarBadge
 import com.example.ui.components.KeywordGlossaryDialog
 import com.example.ui.components.LorBrassButton
@@ -305,8 +306,8 @@ fun HomeHubScreen(
         accentGlow = selectedAccent
     ) {
         if (selectedPortrait != null) {
-            Image(
-                painter = painterResource(id = selectedPortrait),
+            AsyncDrawableImage(
+                resId = selectedPortrait,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 alignment = Alignment.TopCenter,
@@ -938,8 +939,8 @@ private fun ChampionRosterTile(
         ) {
             // 1. Champion Splash Artwork
             if (portraitRes != null) {
-                Image(
-                    painter = painterResource(id = portraitRes),
+                AsyncDrawableImage(
+                    resId = portraitRes,
                     contentDescription = champion.name,
                     contentScale = ContentScale.Crop,
                     alignment = if (isFullFrame) BiasAlignment(0f, -0.58f) else Alignment.TopCenter,

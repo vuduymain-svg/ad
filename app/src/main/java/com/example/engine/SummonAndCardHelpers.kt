@@ -177,6 +177,9 @@ internal fun summonPlayerUnit(
     } else if (tmpl.id == "card_viego") {
         power += s.playerViegoStatBonus
         health += s.playerViegoStatBonus
+    } else if (tmpl.id == "card_living_shadow") {
+        power += s.playerLivingShadowStatBonus
+        health += s.playerLivingShadowStatBonus
     }
     if (tmpl.isChampion) {
         power = maxOf(0, power + s.equippedRelics.sumOf { it.bonusPower })

@@ -98,9 +98,12 @@ import com.example.model.HandCardInstance
 import com.example.model.ItemTemplate
 import com.example.model.Keyword
 import com.example.model.KeywordCategory
+import com.example.model.LocalizationRepository
 import com.example.model.SpellSpeed
 import com.example.model.StateCondition
 import com.example.model.UnitOnBoard
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.example.ui.theme.AccentGold
 import com.example.ui.theme.AccentIce
 import com.example.ui.theme.AccentSpellMana
@@ -155,7 +158,13 @@ fun CardTile(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    remember(context) { CardCatalog.ensureLocalized(context) }
+    LaunchedEffect(context) {
+        if (!LocalizationRepository.isLoaded) {
+            withContext(Dispatchers.IO) {
+                CardCatalog.ensureLocalized(context.applicationContext ?: context)
+            }
+        }
+    }
 
     var inspectedKeyword by remember { mutableStateOf<Keyword?>(null) }
     var inspectedSpellSpeed by remember { mutableStateOf<SpellSpeed?>(null) }
@@ -355,8 +364,8 @@ fun CardTile(
                             ),
                         contentAlignment = Alignment.Center
                     ) {
-                        Image(
-                            painter = painterResource(id = tileArtRes),
+                        AsyncDrawableImage(
+                            resId = tileArtRes,
                             contentDescription = template.name,
                             contentScale = ContentScale.Fit,
                             modifier = Modifier
@@ -379,8 +388,8 @@ fun CardTile(
                                 shape = artShape
                             )
                     ) {
-                        Image(
-                            painter = painterResource(id = tileArtRes),
+                        AsyncDrawableImage(
+                            resId = tileArtRes,
                             contentDescription = template.name,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize()
@@ -980,6 +989,7 @@ fun HandCardView(
     isFleeting: Boolean = handCard.isFleeting,
     isLeveledUp: Boolean = false,
     extraPowerBonus: Int = 0,
+    extraHealthBonus: Int = 0,
     spellSpeedOverride: SpellSpeed = handCard.template.spellSpeed,
     interactive: Boolean = true,
     testTag: String? = null,
@@ -1080,7 +1090,7 @@ fun HandCardView(
             val hasModifiedStats = hasUnitStats &&
                 (handCard.attachedItems.any { it.setStatsToOneOne } ||
                     handCard.bonusPower + lvPowBonus + extraPowerBonus != itemBasePow ||
-                    handCard.bonusHealth + lvHpBonus != itemBaseHp)
+                    handCard.bonusHealth + lvHpBonus + extraHealthBonus != itemBaseHp)
 
             Box(
                 modifier = Modifier
@@ -1088,8 +1098,8 @@ fun HandCardView(
                     .background(BgDeep),
                 contentAlignment = Alignment.Center
             ) {
-                Image(
-                    painter = painterResource(id = portraitRes),
+                AsyncDrawableImage(
+                    resId = portraitRes,
                     contentDescription = template.name,
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
@@ -1170,7 +1180,7 @@ fun HandCardView(
                     val basePow = if (handCard.attachedItems.any { it.setStatsToOneOne }) 1 else template.basePower
                     val baseHp = if (handCard.attachedItems.any { it.setStatsToOneOne }) 1 else template.baseHealth
                     val totalPow = basePow + handCard.bonusPower + lvPowBonus + extraPowerBonus
-                    val totalHp = baseHp + handCard.bonusHealth + lvHpBonus
+                    val totalHp = baseHp + handCard.bonusHealth + lvHpBonus + extraHealthBonus
                     Surface(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
@@ -1215,8 +1225,8 @@ fun HandCardView(
                         contentAlignment = Alignment.Center
                     ) {
                         if (portraitRes != null) {
-                            Image(
-                                painter = painterResource(id = portraitRes),
+                            AsyncDrawableImage(
+                                resId = portraitRes,
                                 contentDescription = template.name,
                                 contentScale = ContentScale.Crop,
                                 alignment = Alignment.TopCenter,
@@ -1354,7 +1364,7 @@ fun HandCardView(
                                     val basePow = if (handCard.attachedItems.any { it.setStatsToOneOne }) 1 else template.basePower
                                     val baseHp = if (handCard.attachedItems.any { it.setStatsToOneOne }) 1 else template.baseHealth
                                     val totalPow = basePow + handCard.bonusPower + lvPowBonus + extraPowerBonus
-                                    val totalHp = baseHp + handCard.bonusHealth + lvHpBonus
+                                    val totalHp = baseHp + handCard.bonusHealth + lvHpBonus + extraHealthBonus
                                     Box(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(GameRadius.badge))
@@ -1634,8 +1644,8 @@ fun UnitToken(
                     ) { resId ->
                         if (resId != null) {
                             val isFullFrame = isFullFrameCardArt(unit.template.id)
-                            Image(
-                                painter = painterResource(id = resId),
+                            AsyncDrawableImage(
+                                resId = resId,
                                 contentDescription = unit.template.name,
                                 contentScale = ContentScale.Crop,
                                 alignment = when {
@@ -2227,7 +2237,13 @@ fun RunDeckDialog(
 @Composable
 fun KeywordGlossaryDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
-    remember(context) { CardCatalog.ensureLocalized(context) }
+    LaunchedEffect(context) {
+        if (!LocalizationRepository.isLoaded) {
+            withContext(Dispatchers.IO) {
+                CardCatalog.ensureLocalized(context.applicationContext ?: context)
+            }
+        }
+    }
 
     var selectedCategory by remember { mutableStateOf<KeywordCategory?>(null) }
     val filteredKeywords = remember(selectedCategory) {

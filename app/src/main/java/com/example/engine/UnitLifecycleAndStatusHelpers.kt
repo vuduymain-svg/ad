@@ -185,7 +185,8 @@ internal fun removeUnit(
         s = releaseCapturedUnits(s, target, logs)
 
         val (unequippedTarget, _) = detachEquipmentFromUnit(target)
-        val revivedKeywords = (unequippedTarget.keywords - Keyword.DEATHLESS) + Keyword.STUN
+        val hadEphemeral = target.keywords.contains(Keyword.EPHEMERAL) || unequippedTarget.keywords.contains(Keyword.EPHEMERAL)
+        val revivedKeywords = (unequippedTarget.keywords - Keyword.DEATHLESS - Keyword.EPHEMERAL) + Keyword.STUN
         val revived = unequippedTarget.copy(
             instanceId = if (isEnemy) "eu_${CombatEngine.generateId()}" else "u_${CombatEngine.generateId()}",
             health = 1,
@@ -207,9 +208,18 @@ internal fun removeUnit(
         val insertIdx = minOf(idx, currentBoardAfterRelease.size)
         currentBoardAfterRelease.add(insertIdx, revived)
         s = if (isEnemy) s.copy(enemyBoard = currentBoardAfterRelease) else s.copy(playerBoard = currentBoardAfterRelease)
-        logs.add("${target.template.name} hồi sinh nhờ Bất Tử (1 Máu, Choáng)!")
+        logs.add(
+            if (hadEphemeral) {
+                "${target.template.name} hồi sinh nhờ Bất Tử (1 Máu, Choáng, mất Phù Du)!"
+            } else {
+                "${target.template.name} hồi sinh nhờ Bất Tử (1 Máu, Choáng)!"
+            }
+        )
         if (!isEnemy && revived.template.isChampion) {
             s = triggerChampionOnSummonRelics(s, revived.instanceId, logs, activeRng)
+        }
+        if (!isEnemy && revived.template.id == "card_living_shadow") {
+            s = PowerResolver.triggerZedRelicOnLivingShadowSummon(s, revived.instanceId, logs, activeRng)
         }
         s = recordUnitDeathSideEffects(
             state = s,

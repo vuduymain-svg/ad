@@ -1367,8 +1367,8 @@ private fun FloatingSpellStackLane(
                     ) {
                         if (portraitRes != null) {
                             val isFullFrame = isFullFrameCardArt(item.card.id)
-                            Image(
-                                painter = painterResource(id = portraitRes),
+                            AsyncDrawableImage(
+                                resId = portraitRes,
                                 contentDescription = item.card.name,
                                 contentScale = if (isFullFrame) ContentScale.Fit else ContentScale.Crop,
                                 modifier = Modifier

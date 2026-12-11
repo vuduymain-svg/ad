@@ -1646,6 +1646,7 @@ fun CombatScreen(
             combat.leveledUpPlayerChampionIds,
             combat.playerMistStatBonus,
             combat.playerViegoStatBonus,
+            combat.playerLivingShadowStatBonus,
             combat.playerLurkBonus,
             combat.playerDrawPile.size
         ) {
@@ -2818,9 +2819,20 @@ fun CombatScreen(
                 showDetails = expanded || isDragging || handCard.instanceId == combat.playerHand.lastOrNull()?.instanceId,
                 isFleeting = combat.effectiveIsFleeting(handCard),
                 isLeveledUp = handCard.template.isChampion && combat.leveledUpPlayerChampionIds.contains(handCard.template.id),
-                extraPowerBonus = if (handCard.template.keywords.contains(Keyword.LURK) || handCard.extraKeywords.contains(Keyword.LURK)) {
+                extraPowerBonus = (if (handCard.template.keywords.contains(Keyword.LURK) || handCard.extraKeywords.contains(Keyword.LURK)) {
                     combat.playerLurkBonus
-                } else 0,
+                } else 0) + when (handCard.template.id) {
+                    "card_encroaching_mist" -> combat.playerMistStatBonus
+                    "card_viego" -> combat.playerViegoStatBonus
+                    "card_living_shadow" -> combat.playerLivingShadowStatBonus
+                    else -> 0
+                },
+                extraHealthBonus = when (handCard.template.id) {
+                    "card_encroaching_mist" -> combat.playerMistStatBonus
+                    "card_viego" -> combat.playerViegoStatBonus
+                    "card_living_shadow" -> combat.playerLivingShadowStatBonus
+                    else -> 0
+                },
                 spellSpeedOverride = combat.effectiveSpellSpeed(handCard.template),
                 testTag = "hand_card_${handCard.template.id}",
                 onClick = {

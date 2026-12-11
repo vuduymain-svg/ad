@@ -63,13 +63,13 @@ class ChampionsAndRelicsUnitTest {
 
     @Test
     fun `relic catalog keeps only Vietnamese relics with artwork and migrates stale loadouts`() = runTest {
-        assertEquals(29, CardCatalog.relics.size)
-        assertEquals(29, CardCatalog.relics.map { it.id }.distinct().size)
+        assertEquals(30, CardCatalog.relics.size)
+        assertEquals(30, CardCatalog.relics.map { it.id }.distinct().size)
         assertTrue(CardCatalog.relics.all { it.id.startsWith("R") })
         assertTrue(CardCatalog.relics.none { it.id.startsWith("relic_") })
         assertTrue(CardCatalog.relics.all { com.example.ui.screens.relicArtworkRes(it.id) != null })
         assertEquals(
-            setOf("R0159", "R0060", "R0190"),
+            setOf("R0159", "R0060", "R0190", "R0191"),
             CardCatalog.relics.filter { it.rarity == com.example.model.Rarity.EPIC }.map { it.id }.toSet()
         )
         assertEquals(
@@ -86,6 +86,7 @@ class ChampionsAndRelicsUnitTest {
         assertNotNull(CardCatalog.findRelicOrNull("R0159")) // Binh Đoàn Vệ Binh
         assertNotNull(CardCatalog.findRelicOrNull("R0060")) // Đệ Tử Bóng Đêm
         assertNotNull(CardCatalog.findRelicOrNull("R0190")) // Dinner Invitation
+        assertNotNull(CardCatalog.findRelicOrNull("R0191")) // Song Trảo Bóng Tối
         assertNull(CardCatalog.findRelicOrNull("R0013"))
         assertNull(CardCatalog.findRelicOrNull("R0016"))
         assertNull(CardCatalog.findRelicOrNull("R0024"))
@@ -121,12 +122,13 @@ class ChampionsAndRelicsUnitTest {
         val meta = repo.legendProfile.first()
         assertFalse(meta.ownedRelicIds.any { it.startsWith("relic_") })
         assertFalse(meta.ownedRelicIds.contains("R0013"))
-        assertEquals(81, meta.ownedRelicIds.size) // 26 Rare * 3 + 3 Epic * 1
+        assertEquals(82, meta.ownedRelicIds.size) // 26 Rare * 3 + 4 Epic * 1
         CardCatalog.relics.forEach { relic ->
             val expectedCount = if (relic.rarity == Rarity.RARE) 3 else 1
             assertEquals(expectedCount, meta.ownedRelicIds.count { it == relic.id })
         }
         assertTrue(meta.ownedRelicIds.contains("R0190"))
+        assertTrue(meta.ownedRelicIds.contains("R0191"))
 
         val aniviaLoadout = repo.championLoadouts.first().getValue("champ_anivia")
         assertEquals(listOf("R0017", "R0020", "R0052"), aniviaLoadout.equippedRelics)

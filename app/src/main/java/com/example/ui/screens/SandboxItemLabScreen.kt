@@ -69,6 +69,7 @@ import com.example.model.DeckCardEntry
 import com.example.model.ItemTemplate
 import com.example.model.Rarity
 import com.example.model.RunState
+import com.example.ui.components.AsyncDrawableImage
 import com.example.ui.components.LorBrassButton
 import com.example.ui.components.LorCarvedTopBar
 import com.example.ui.components.LorMetalTone
@@ -797,8 +798,8 @@ private fun CardThumb(card: CardTemplate) {
         contentAlignment = Alignment.Center
     ) {
         if (artRes != null) {
-            Image(
-                painter = painterResource(id = artRes),
+            AsyncDrawableImage(
+                resId = artRes,
                 contentDescription = card.name,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()

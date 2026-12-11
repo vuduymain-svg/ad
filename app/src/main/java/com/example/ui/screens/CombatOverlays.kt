@@ -79,6 +79,7 @@ import com.example.model.CardType
 import com.example.model.HandCardInstance
 import com.example.model.UnitOnBoard
 import com.example.model.effectiveStats
+import com.example.ui.components.AsyncDrawableImage
 import com.example.ui.components.CardInspectionHelper
 import com.example.ui.components.CardTile
 import com.example.ui.components.LoRCardInspectOverlay
@@ -1163,8 +1164,8 @@ fun ChampionLevelUpBannerOverlay(
                             .background(BgDeep)
                             .border(1.5.dp, AccentIce, RoundedCornerShape(GameRadius.card))
                     ) {
-                        Image(
-                            painter = painterResource(id = portraitRes),
+                        AsyncDrawableImage(
+                            resId = portraitRes,
                             contentDescription = "${unit.template.name} Cấp 2",
                             contentScale = if (isFullFrame) ContentScale.Fit else ContentScale.Crop,
                             modifier = Modifier
@@ -1498,8 +1499,8 @@ fun HuyetThuatChoiceDialog(
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 if (portrait != null) {
-                                    Image(
-                                        painter = painterResource(id = portrait),
+                                    AsyncDrawableImage(
+                                        resId = portrait,
                                         contentDescription = spell.name,
                                         contentScale = ContentScale.Fit,
                                         modifier = Modifier
@@ -1632,8 +1633,8 @@ fun PredictChoiceDialog(
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 if (portrait != null) {
-                                    Image(
-                                        painter = painterResource(id = portrait),
+                                    AsyncDrawableImage(
+                                        resId = portrait,
                                         contentDescription = card.template.name,
                                         contentScale = if (isFullFrameCardArt(card.template.id)) ContentScale.Fit else ContentScale.Crop,
                                         modifier = Modifier
@@ -1759,8 +1760,8 @@ fun HandBuffChoiceDialog(
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 if (portrait != null) {
-                                    Image(
-                                        painter = painterResource(id = portrait),
+                                    AsyncDrawableImage(
+                                        resId = portrait,
                                         contentDescription = card.template.name,
                                         contentScale = if (isFullFrameCardArt(card.template.id)) ContentScale.Fit else ContentScale.Crop,
                                         modifier = Modifier

@@ -181,12 +181,13 @@ object CardInspectionHelper {
         val baseItemHp = if (card.attachedItems.any { it.setStatsToOneOne }) 1 else tmpl.baseHealth
         val mistBonus = if (tmpl.id == "card_encroaching_mist") (combat?.playerMistStatBonus ?: 0) else 0
         val viegoBonus = if (tmpl.id == "card_viego") (combat?.playerViegoStatBonus ?: 0) else 0
+        val livingShadowBonus = if (tmpl.id == "card_living_shadow") (combat?.playerLivingShadowStatBonus ?: 0) else 0
         val lurkBonus = if (tmpl.keywords.contains(Keyword.LURK) || card.extraKeywords.contains(Keyword.LURK)) {
             combat?.playerLurkBonus ?: 0
         } else 0
         val spiritBonus = tmpl.spiritStacks + card.attachedItems.sumOf { it.spiritStacks }
-        val effectivePow = baseItemPow + card.bonusPower + lvPowBonus + mistBonus + viegoBonus + lurkBonus
-        val effectiveHp = baseItemHp + card.bonusHealth + lvHpBonus + mistBonus + viegoBonus
+        val effectivePow = baseItemPow + card.bonusPower + lvPowBonus + mistBonus + viegoBonus + livingShadowBonus + lurkBonus
+        val effectiveHp = baseItemHp + card.bonusHealth + lvHpBonus + mistBonus + viegoBonus + livingShadowBonus
         val effectiveCost = combat?.effectivePlayCost(card) ?: maxOf(0, card.effectiveCost - card.roundTempCostReduction)
 
         val modifiers = mutableListOf<InspectModifierRow>()
@@ -347,6 +348,9 @@ object CardInspectionHelper {
         }
         if (viegoBonus > 0) {
             modifiers.add(InspectModifierRow("Hào quang Viego", "+$viegoBonus|+$viegoBonus", InspectModifierTone.BUFF))
+        }
+        if (livingShadowBonus > 0) {
+            modifiers.add(InspectModifierRow("Song Trảo Bóng Tối", "+$livingShadowBonus|+$livingShadowBonus", InspectModifierTone.BUFF))
         }
         if (lurkBonus > 0) {
             modifiers.add(InspectModifierRow("Ẩn Nấp", "+$lurkBonus|+0", InspectModifierTone.BUFF))

@@ -1893,4 +1893,92 @@ class CombatRulesAndKeywordsUnitTest {
         assertEquals("p_s", enemyRetaliation!!.targetId)
         assertEquals(2, enemyRetaliation.attackerDamage)
     }
+
+    @Test
+    fun `ephemeral unit with deathless revives at 1 hp stunned and loses ephemeral and deathless`() {
+        // 1. Lethal spell damage on an Ephemeral + Deathless unit revives it at 1 HP without Deathless or Ephemeral
+        val ephDeathless = UnitOnBoard(
+            instanceId = "p_eph_dl",
+            template = CardCatalog.getCard("card_shadow_fiend"), // native Ephemeral
+            ownerIsPlayer = true,
+            power = 4,
+            health = 3,
+            maxHealth = 3,
+            keywords = setOf(Keyword.EPHEMERAL, Keyword.DEATHLESS),
+            hasDeathless = true
+        )
+        val afterLethal = CombatEngine.damageUnit(
+            state = testBaseState(playerBoard = listOf(ephDeathless)),
+            unitId = "p_eph_dl",
+            isEnemy = false,
+            damage = 5,
+            isSpell = true,
+            logs = mutableListOf()
+        )
+        val revivedAfterSpell = afterLethal.playerBoard.single()
+        assertFalse(revivedAfterSpell.instanceId == "p_eph_dl")
+        assertEquals(1, revivedAfterSpell.health)
+        assertTrue(revivedAfterSpell.isStunned)
+        assertFalse(revivedAfterSpell.hasDeathless)
+        assertFalse(revivedAfterSpell.keywords.contains(Keyword.DEATHLESS))
+        assertFalse(revivedAfterSpell.keywords.contains(Keyword.EPHEMERAL))
+
+        // Survives Round End because Ephemeral was cleared upon Deathless revival
+        val afterRoundEndFromSpell = CombatEngine.advanceToNextRound(afterLethal, mutableListOf())
+        assertEquals(1, afterRoundEndFromSpell.playerBoard.size)
+        assertFalse(afterRoundEndFromSpell.playerBoard.single().keywords.contains(Keyword.EPHEMERAL))
+
+        // 2. Ephemeral + Deathless attacker strikes unblocked -> Ephemeral triggers Deathless revival -> loses Ephemeral & Deathless
+        val striker = UnitOnBoard(
+            instanceId = "p_str_dl",
+            template = CardCatalog.getCard("card_zed_shadow"),
+            ownerIsPlayer = true,
+            power = 3,
+            health = 2,
+            maxHealth = 2,
+            keywords = setOf(Keyword.EPHEMERAL, Keyword.DEATHLESS),
+            hasDeathless = true
+        )
+        val afterCombat = CombatEngine.resolveCombatResolution(
+            state = testBaseState(
+                playerBoard = listOf(striker),
+                attackingUnitIds = listOf("p_str_dl")
+            ),
+            playerIsAttacking = true,
+            logs = mutableListOf()
+        )
+        val revivedAfterStrike = afterCombat.playerBoard.single()
+        assertEquals(1, revivedAfterStrike.health)
+        assertTrue(revivedAfterStrike.isStunned)
+        assertFalse(revivedAfterStrike.hasDeathless)
+        assertFalse(revivedAfterStrike.keywords.contains(Keyword.DEATHLESS))
+        assertFalse(revivedAfterStrike.keywords.contains(Keyword.EPHEMERAL))
+
+        // 3. Ephemeral + Deathless unit surviving until Round End revives at 1 HP without Ephemeral and remains on board in the next round
+        val enemyEphDl = UnitOnBoard(
+            instanceId = "e_eph_dl",
+            template = CardCatalog.getCard("card_cithria"),
+            ownerIsPlayer = false,
+            power = 5,
+            health = 2,
+            maxHealth = 2,
+            attachedItems = listOf(CardCatalog.getItem("item_common_consuming_wrath")),
+            keywords = setOf(Keyword.EPHEMERAL, Keyword.DEATHLESS),
+            hasDeathless = true
+        )
+        val afterRound1 = CombatEngine.advanceToNextRound(
+            testBaseState(enemyBoard = listOf(enemyEphDl)),
+            mutableListOf()
+        )
+        val revivedAtRoundEnd = afterRound1.enemyBoard.single()
+        assertEquals(1, revivedAtRoundEnd.health)
+        assertFalse(revivedAtRoundEnd.hasDeathless)
+        assertFalse(revivedAtRoundEnd.keywords.contains(Keyword.DEATHLESS))
+        assertFalse(revivedAtRoundEnd.keywords.contains(Keyword.EPHEMERAL))
+
+        // Next round end does NOT kill it again
+        val afterRound2 = CombatEngine.advanceToNextRound(afterRound1, mutableListOf())
+        assertEquals(1, afterRound2.enemyBoard.size)
+        assertEquals(1, afterRound2.enemyBoard.single().health)
+    }
 }

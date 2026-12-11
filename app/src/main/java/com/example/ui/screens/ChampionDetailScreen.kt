@@ -82,6 +82,7 @@ import com.example.model.HandCardInstance
 import com.example.model.ItemCategory
 import com.example.model.ItemTemplate
 import com.example.model.Rarity
+import com.example.ui.components.AsyncDrawableImage
 import com.example.ui.components.ChampionAvatarBadge
 import com.example.ui.components.HandCardView
 import com.example.ui.components.LorBrassButton
@@ -183,8 +184,8 @@ fun ChampionDetailScreen(
         accentGlow = regionAccent
     ) {
         if (splashRes != null) {
-            Image(
-                painter = painterResource(id = splashRes),
+            AsyncDrawableImage(
+                resId = splashRes,
                 contentDescription = null,
                 contentScale = if (champion.id == "champ_tryndamere" || champion.id == "champ_tahm_kench" || champion.id == "champ_lux" || champion.id == "champ_lissandra" || champion.id == "champ_vladimir" || champion.id == "champ_zed" || champion.id == "champ_xin_zhao") ContentScale.Fit else ContentScale.Crop,
                 alpha = 0.24f,
@@ -1145,8 +1146,8 @@ private fun SlimDeckCardStrip(
     ) {
         if (artRes != null) {
             val isFullFrame = isFullFrameCardArt(card.id)
-            Image(
-                painter = painterResource(id = artRes),
+            AsyncDrawableImage(
+                resId = artRes,
                 contentDescription = card.name,
                 contentScale = if (isFullFrame) ContentScale.Fit else ContentScale.Crop,
                 alignment = if (isFullFrame) Alignment.CenterEnd else Alignment.Center,

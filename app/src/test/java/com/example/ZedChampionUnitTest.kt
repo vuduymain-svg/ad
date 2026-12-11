@@ -1348,4 +1348,120 @@ class ZedChampionUnitTest {
         // Playing Ghost removes 1 card from hand and draws 1 card via Elixir of Skill -> net hand size unchanged
         assertEquals(handCountBeforeGhost, s.playerHand.size)
     }
+
+    @Test
+    fun `zed epic relic R0191 grants 1-3 deathless and powers living shadows everywhere even off board`() {
+        val relic = CardCatalog.getRelic("R0191")
+        assertEquals("Song Trảo Bóng Tối", relic.name)
+        assertEquals(Rarity.EPIC, relic.rarity)
+        assertEquals(1, relic.bonusPower)
+        assertEquals(3, relic.bonusHealth)
+        assertEquals(Keyword.DEATHLESS, relic.grantedKeyword)
+        assertNotNull(com.example.ui.screens.relicArtworkRes("R0191"))
+        assertTrue(com.example.model.RelicLoadoutLogic.defaultOwnedRelicIds().contains("R0191"))
+
+        // 1) Bearer Zed receives +1|+3 and Deathless when summoned
+        val zedHand = RoundEngine.createHandInstance(CardCatalog.getCard("card_zed"))
+        var state = baseZedState().copy(
+            equippedRelics = listOf(relic),
+            playerHand = listOf(zedHand),
+            playerMana = 10
+        )
+        state = SpellResolver.playCardFromHand(state, zedHand.instanceId, rng = Random(7))
+        val zedUnit = state.playerBoard.first { it.template.id == "card_zed" }
+        assertEquals(4, zedUnit.power)
+        assertEquals(5, zedUnit.health)
+        assertTrue(zedUnit.hasDeathless)
+        assertTrue(zedUnit.keywords.contains(Keyword.DEATHLESS))
+
+        // 2) Active even when Zed is NOT on the board
+        val allyUnit = UnitOnBoard(
+            instanceId = "ally_1",
+            template = CardCatalog.getCard("card_nghe_nhan"),
+            ownerIsPlayer = true,
+            power = 3,
+            health = 2,
+            maxHealth = 2,
+            keywords = emptySet()
+        )
+        val shadowshiftHand = RoundEngine.createHandInstance(CardCatalog.getCard("card_zed_ao_anh_bong_dem"), isCreated = true)
+        var offBoardState = baseZedState(playerBoard = listOf(allyUnit)).copy(
+            equippedRelics = listOf(relic),
+            playerHand = listOf(shadowshiftHand),
+            playerMana = 10
+        )
+        offBoardState = SpellResolver.playCardFromHand(offBoardState, shadowshiftHand.instanceId, targetUnitId = "ally_1", rng = Random(11))
+        offBoardState = SpellResolver.resolveSpellStack(offBoardState, Random(11))
+        val shadow1 = offBoardState.playerBoard.first { it.template.id == "card_living_shadow" }
+        assertEquals(1, offBoardState.playerLivingShadowStatBonus)
+        assertEquals(4, shadow1.power)
+        assertEquals(3, shadow1.health)
+        assertTrue(offBoardState.livingShadowRandomKeywordGrantedThisRound)
+        assertTrue(shadow1.keywords.any { it in Keyword.sharablePool })
+
+        // 3) Second Living Shadow in the same round buffs all shadows (+2|+2 total) but grants NO 2nd random keyword
+        val shadow2Hand = RoundEngine.createHandInstance(CardCatalog.getCard("card_living_shadow"), isCreated = true)
+        offBoardState = offBoardState.copy(
+            playerHand = offBoardState.playerHand + shadow2Hand,
+            priorityHolder = PriorityHolder.PLAYER,
+            playerMana = 10
+        )
+        offBoardState = SpellResolver.playCardFromHand(offBoardState, shadow2Hand.instanceId, rng = Random(13))
+        assertEquals(2, offBoardState.playerLivingShadowStatBonus)
+        val boardShadows = offBoardState.playerBoard.filter { it.template.id == "card_living_shadow" }
+        assertEquals(2, boardShadows.size)
+        assertTrue(boardShadows.all { it.power == 5 + it.spiritStacks && it.health == 4 + it.spiritStacks })
+        val secondShadow = boardShadows.last()
+        assertFalse(
+            "Second Living Shadow in same round must not get a random sharable keyword",
+            secondShadow.keywords.any { it in Keyword.sharablePool }
+        )
+
+        // Check everywhere stat bonus is reflected in hand / inspection
+        val shadowInHand = RoundEngine.createHandInstance(CardCatalog.getCard("card_living_shadow"), isCreated = true)
+        val handInspected = com.example.ui.components.CardInspectionHelper.fromHandCard(shadowInHand, offBoardState)
+        assertEquals(5, handInspected.effectivePower)
+        assertEquals(4, handInspected.effectiveHealth)
+        assertTrue(handInspected.modifiers.any { it.title == "Song Trảo Bóng Tối" && it.detail == "+2|+2" })
+
+        // 4) Next round resets random keyword flag so the first Living Shadow in Round 2 gets a keyword + +1|+1 everywhere
+        val round2Start = RoundEngine.advanceToNextRound(offBoardState, mutableListOf(), rng = Random(17))
+        val expectedRound2StartBonus = if (shadow1.hasDeathless) 3 else 2
+        assertEquals(expectedRound2StartBonus, round2Start.playerLivingShadowStatBonus)
+        assertFalse(round2Start.livingShadowRandomKeywordGrantedThisRound)
+        val round2ShadowHand = RoundEngine.createHandInstance(CardCatalog.getCard("card_living_shadow"), isCreated = true)
+        val round2After = SpellResolver.playCardFromHand(
+            round2Start.copy(
+                playerHand = round2Start.playerHand + round2ShadowHand,
+                priorityHolder = PriorityHolder.PLAYER,
+                playerMana = 10
+            ),
+            round2ShadowHand.instanceId,
+            rng = Random(19)
+        )
+        assertEquals(expectedRound2StartBonus + 1, round2After.playerLivingShadowStatBonus)
+        assertTrue(round2After.livingShadowRandomKeywordGrantedThisRound)
+        val round2Shadow = round2After.playerBoard.last { it.template.id == "card_living_shadow" }
+        assertTrue(
+            round2Shadow.power >= 3 + expectedRound2StartBonus + 1 &&
+                round2Shadow.health >= 2 + expectedRound2StartBonus + 1
+        )
+        assertTrue(round2Shadow.keywords.any { it in Keyword.sharablePool })
+
+        // 5) Non-Zed bearer does NOT trigger Living Shadow everywhere power, though bearer still gets +1|+3 Deathless
+        val aniviaShadowHand = RoundEngine.createHandInstance(CardCatalog.getCard("card_living_shadow"), isCreated = true)
+        val nonZedState = baseZedState().copy(
+            championId = "champ_anivia",
+            equippedRelics = listOf(relic),
+            playerHand = listOf(aniviaShadowHand),
+            playerMana = 10
+        )
+        val afterNonZedShadow = SpellResolver.playCardFromHand(nonZedState, aniviaShadowHand.instanceId, rng = Random(23))
+        val plainShadow = afterNonZedShadow.playerBoard.first { it.template.id == "card_living_shadow" }
+        assertEquals(0, afterNonZedShadow.playerLivingShadowStatBonus)
+        assertFalse(afterNonZedShadow.livingShadowRandomKeywordGrantedThisRound)
+        assertEquals(3, plainShadow.power)
+        assertEquals(2, plainShadow.health)
+        assertFalse(plainShadow.keywords.any { it in Keyword.sharablePool })
+    }
 }

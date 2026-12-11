@@ -43,6 +43,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,7 +58,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -67,7 +67,10 @@ import com.example.model.CardCatalog
 import com.example.model.CardType
 import com.example.model.Keyword
 import com.example.model.KeywordCategory
+import com.example.model.LocalizationRepository
 import com.example.model.SpellSpeed
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.example.ui.theme.AccentGold
 import com.example.ui.theme.AccentIce
 import com.example.ui.theme.AccentSpellMana
@@ -100,7 +103,13 @@ fun LoRCardInspectOverlay(
     footerContent: (@Composable () -> Unit)? = null
 ) {
     val context = LocalContext.current
-    remember(context) { CardCatalog.ensureLocalized(context) }
+    LaunchedEffect(context) {
+        if (!LocalizationRepository.isLoaded) {
+            withContext(Dispatchers.IO) {
+                CardCatalog.ensureLocalized(context.applicationContext ?: context)
+            }
+        }
+    }
 
     var inspectedKeyword by remember(model.template.id) { mutableStateOf<Keyword?>(null) }
     var inspectedSpellSpeed by remember(model.template.id) { mutableStateOf<SpellSpeed?>(null) }
@@ -422,8 +431,8 @@ private fun CleanInspectCardFace(
                         ),
                     contentAlignment = Alignment.Center
                 ) {
-                    Image(
-                        painter = painterResource(id = artRes),
+                    AsyncDrawableImage(
+                        resId = artRes,
                         contentDescription = tmpl.name,
                         contentScale = if (isFullFrame) ContentScale.Fit else ContentScale.Crop,
                         alignment = Alignment.TopCenter,

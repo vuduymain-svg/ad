@@ -94,6 +94,7 @@ import com.example.model.Rarity
 import com.example.model.RelicLoadoutLogic
 import com.example.model.RelicStatusFilter
 import com.example.model.RelicTemplate
+import com.example.ui.components.AsyncDrawableImage
 import com.example.ui.components.HandCardView
 import com.example.ui.components.championPortraitRes
 import com.example.ui.components.fantasyHeadingStyle
@@ -773,14 +774,10 @@ private fun RelicLeftLoadoutPane(
 
     Box(modifier = modifier.background(RelicLeftPaneBg)) {
         if (splashRes != null) {
-            Image(
-                painter = painterResource(id = splashRes),
+            AsyncDrawableImage(
+                resId = splashRes,
                 contentDescription = null,
-                contentScale = if (champion.id == "champ_tryndamere" || champion.id == "champ_tahm_kench") {
-                    ContentScale.Crop
-                } else {
-                    ContentScale.Crop
-                },
+                contentScale = ContentScale.Crop,
                 alpha = 0.40f,
                 modifier = Modifier.fillMaxSize()
             )
@@ -1410,6 +1407,7 @@ private fun RelicThinVerticalScrollbar(
 }
 
 fun relicArtworkRes(relicId: String): Int? = when (relicId) {
+    "R0191" -> R.drawable.relic_song_trao_bong_toi
     "R0190" -> R.drawable.relic_dinner_invitation
     "R0159" -> R.drawable.relic_sentinels_plate
     "R0060" -> R.drawable.relic_disciple_of_shadows
@@ -1568,8 +1566,8 @@ fun HexRelicArtFrame(
         }
 
         if (customArtRes != null && relic != null) {
-            Image(
-                painter = painterResource(id = customArtRes),
+            AsyncDrawableImage(
+                resId = customArtRes,
                 contentDescription = relic.name,
                 contentScale = ContentScale.Fit,
                 modifier = Modifier

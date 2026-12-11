@@ -9,6 +9,7 @@ import com.example.model.Keyword
 import com.example.model.SpellSpeed
 import com.example.model.TargetSide
 import com.example.model.TargetType
+import com.example.model.effectiveStats
 import com.example.model.isTitanic
 
 internal fun canPlayCard(state: CombatState, card: HandCardInstance): Boolean =
@@ -186,11 +187,76 @@ internal fun requiresPlayerTarget(card: CardTemplate): Boolean {
 internal fun requiredPlayerTargetCount(card: CardTemplate): Int =
     if (requiresPlayerTarget(card)) card.targeting.targetCount else 0
 
-internal fun getValidSpellTargetIds(state: CombatState, card: CardTemplate): Pair<Set<String>, Set<String>> {
+internal fun handCardEffectivePower(state: CombatState, card: HandCardInstance): Int {
+    val tmpl = card.template
+    val hasPoroFluft = card.attachedItems.any { it.setStatsToOneOne }
+    val hasTitanicGrowth = card.attachedItems.any { it.setBaseStatsToEightOnSummon }
+    val basePow = when {
+        hasPoroFluft -> 1
+        hasTitanicGrowth -> maxOf(8, tmpl.basePower)
+        else -> tmpl.basePower
+    }
+    var pow = basePow + card.bonusPower + card.attachedItems.sumOf { it.bonusPower }
+    if (tmpl.id == "card_encroaching_mist") pow += state.playerMistStatBonus
+    if (tmpl.id == "card_viego") pow += state.playerViegoStatBonus
+    if (tmpl.isChampion) {
+        pow = maxOf(0, pow + state.equippedRelics.sumOf { it.bonusPower })
+    } else if (tmpl.isDragon && state.equippedRelics.any { it.id == "R0080" }) {
+        pow += 1
+    }
+    if (state.championId == "champ_garen" && state.starLevel >= 2) pow += 1
+    if (state.championId == "champ_yasuo" && state.starLevel >= 4) pow += 1
+    val kws = tmpl.keywords + card.extraKeywords
+    if (state.championId == "champ_yasuo" && state.starLevel >= 2 && kws.contains(Keyword.QUICK_ATTACK)) pow += 1
+    if (kws.contains(Keyword.DAYBREAK) && state.playerCardsPlayedThisRound == 0) pow += 1
+    pow += tmpl.spiritStacks + card.attachedItems.sumOf { it.spiritStacks }
+    if (kws.contains(Keyword.LURK)) pow += state.playerLurkBonus
+    if (kws.contains(Keyword.DEEP) && state.playerDrawPile.size <= 15) pow += 3
+    if (tmpl.isChampion && state.leveledUpPlayerChampionIds.contains(tmpl.id)) pow += tmpl.levelUpPowerBonus
+    if (tmpl.type == CardType.UNIT || tmpl.type == CardType.CHAMPION) {
+        if (tmpl.cost == 1) pow += 2 * state.activePowers.count { it.id == "P0068" }
+        if (card.isCreated) {
+            pow += 2 * state.activePowers.count { it.id == "P0375" }
+            pow += 3 * state.activePowers.count { it.id == "P0350" }
+        }
+        pow += minOf(3, card.attachedItems.size) * state.activePowers.count { it.id == "P0914" }
+        pow += 2 * state.activePowers.count { it.id == "P0451" }
+        pow += 3 * state.activePowers.count { it.id == "P0038" }
+        pow += 2 * state.activePowers.count { it.id == "P0035" }
+    }
+    return maxOf(0, pow)
+}
+
+internal fun getValidSpellTargetIds(state: CombatState, card: HandCardInstance): Pair<Set<String>, Set<String>> {
+    val powerOverride = if (card.template.id == "card_nghe_nhan") {
+        handCardEffectivePower(state, card)
+    } else {
+        null
+    }
+    return getValidSpellTargetIdsImpl(state, card.template, powerOverride)
+}
+
+internal fun getValidSpellTargetIds(state: CombatState, card: CardTemplate): Pair<Set<String>, Set<String>> =
+    getValidSpellTargetIdsImpl(state, card, null)
+
+private fun getValidSpellTargetIdsImpl(
+    state: CombatState,
+    card: CardTemplate,
+    artisanPowerOverride: Int?
+): Pair<Set<String>, Set<String>> {
     val spec = card.targeting
     if (!spec.requiresManualTarget) return emptySet<String>() to emptySet()
     val enemyIds = state.enemyBoard
-        .filter { card.effectType == CardEffectType.FALLING_COMET_OBLITERATE || it.template.type != CardType.LANDMARK }
+        .filter { enemy ->
+            val typeAllowed = card.effectType == CardEffectType.FALLING_COMET_OBLITERATE ||
+                enemy.template.type != CardType.LANDMARK
+            val powerAllowed = if (card.id == "card_nghe_nhan") {
+                enemy.effectivePower < (artisanPowerOverride ?: card.basePower)
+            } else {
+                true
+            }
+            typeAllowed && powerAllowed
+        }
         .map { it.instanceId }
         .toSet()
     val allowFreeAttack = card.effectType == CardEffectType.FREE_ATTACK

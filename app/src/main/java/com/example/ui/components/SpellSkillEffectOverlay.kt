@@ -61,6 +61,7 @@ import com.example.model.CardEffectType
 import com.example.model.CardTemplate
 import com.example.model.Keyword
 import com.example.model.SpellSpeed
+import com.example.model.TargetSide
 import com.example.model.UnitOnBoard
 import com.example.ui.theme.ArcaneCyan
 import com.example.ui.theme.BgDeep
@@ -91,7 +92,8 @@ data class SpellSkillVfxEvent(
     val allyTargetNames: List<String> = emptyList(),
     val allyDrainAmount: Int = 0,
     val receiverNexusNorm: Offset? = null,
-    val repeatCount: Int = 1
+    val repeatCount: Int = 1,
+    val targetResultLabel: String? = null
 )
 
 private enum class SpellVisualStyle {
@@ -100,6 +102,7 @@ private enum class SpellVisualStyle {
     ARCANE_PROJECTILE,
     CRIMSON_SIPHON,
     TEMPEST_LIGHTNING,
+    SHADOW_IONIA,
     SHIELD_GOLDEN_BUFF,
     ABYSSAL_CAPTURE,
     SEISMIC_COSMIC
@@ -142,17 +145,20 @@ private fun visualStyleFor(card: CardTemplate): SpellVisualStyle = when {
         card.effectType == CardEffectType.XIN_ZHAO_SPELL_STAGE_2 ||
         card.effectType == CardEffectType.XIN_ZHAO_SKILL_4STAR -> SpellVisualStyle.ARCANE_PROJECTILE
 
-    card.effectType == CardEffectType.STUN_TARGET ||
+    card.id == "card_nghe_nhan" ||
         card.effectType == CardEffectType.RECALL_OR_STUN ||
         card.effectType == CardEffectType.ZED_SHADOWSHIFT ||
         card.effectType == CardEffectType.DEATH_MARK_TRANSFER ||
-        card.effectType == CardEffectType.DAWN_AND_DUSK ||
+        card.effectType == CardEffectType.DAWN_AND_DUSK -> SpellVisualStyle.SHADOW_IONIA
+
+    card.effectType == CardEffectType.STUN_TARGET ||
         card.effectType == CardEffectType.XIN_ZHAO_SPELL_STAGE_3 -> SpellVisualStyle.TEMPEST_LIGHTNING
 
     card.effectType == CardEffectType.ACQUIRED_TASTE_CAPTURE ||
         card.effectType == CardEffectType.BAYOU_BRUNCH_CAPTURE -> SpellVisualStyle.ABYSSAL_CAPTURE
 
-    card.effectType == CardEffectType.GIVE_BARRIER_AND_DRAW ||
+    card.id == "card_tiana_crownguard" ||
+        card.effectType == CardEffectType.GIVE_BARRIER_AND_DRAW ||
         card.effectType == CardEffectType.LUX_CHAMPION_SPELL ||
         card.effectType == CardEffectType.FOR_DEMACIA_BUFF ||
         card.effectType == CardEffectType.RALLY_AND_SHIELD ||
@@ -189,6 +195,7 @@ private fun accentColorFor(card: CardTemplate, style: SpellVisualStyle, sourceIs
         else -> Color(0xFF38BDF8)
     }
     SpellVisualStyle.TEMPEST_LIGHTNING -> Color(0xFF5EEAD4)
+    SpellVisualStyle.SHADOW_IONIA -> if (card.id == "card_nghe_nhan") Color(0xFF34D399) else Color(0xFFF43F5E)
     SpellVisualStyle.SHIELD_GOLDEN_BUFF -> HextechGoldBright
     SpellVisualStyle.ABYSSAL_CAPTURE -> Color(0xFF14B8A6)
     SpellVisualStyle.SEISMIC_COSMIC -> if (card.effectType == CardEffectType.DRAIN) EmeraldHeal else EpicViolet
@@ -208,7 +215,7 @@ fun SpellSkillEffectOverlay(
             .fillMaxSize()
             .testTag("spell_skill_vfx_overlay")
     ) {
-        events.takeLast(2).forEachIndexed { index, event ->
+        events.takeLast(4).forEachIndexed { index, event ->
             key(event.id) {
                 SpellSkillVfxLayer(
                     event = event,
@@ -221,8 +228,8 @@ fun SpellSkillEffectOverlay(
 }
 
 private fun computeFadeAlpha(p: Float): Float = when {
-    p < 0.12f -> (0.20f + (p / 0.12f) * 0.80f).coerceIn(0f, 1f)
-    p > 0.74f -> ((1f - p) / 0.26f).coerceIn(0f, 1f)
+    p < 0.10f -> (0.22f + (p / 0.10f) * 0.78f).coerceIn(0f, 1f)
+    p > 0.78f -> ((1f - p) / 0.22f).coerceIn(0f, 1f)
     else -> 1f
 }
 
@@ -238,9 +245,9 @@ private fun SpellSkillVfxLayer(
     val style = remember(event.card.id, event.card.effectType) { visualStyleFor(event.card) }
     val shotCount = event.repeatCount.coerceIn(1, 6)
     val durationMs = when {
-        style == SpellVisualStyle.CRIMSON_SIPHON -> 1350
-        shotCount > 1 -> 880 + (shotCount - 1) * 140
-        else -> 860
+        style == SpellVisualStyle.CRIMSON_SIPHON -> 1520
+        shotCount > 1 -> 980 + (shotCount - 1) * 160
+        else -> 980
     }
 
     LaunchedEffect(event.id) {
@@ -268,10 +275,23 @@ private fun SpellSkillVfxLayer(
     }
     val isClash = event.card.effectType == CardEffectType.SINGLE_COMBAT_STRIKE
     val isCannonBarrage = event.card.effectType == CardEffectType.CANNON_BARRAGE_SKILL
+    val isAllyTargeted = event.card.targeting.targetSide == TargetSide.ALLY
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val widthPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
         val heightPx = constraints.maxHeight.toFloat().coerceAtLeast(1f)
+        val defaultTargetNorm = if (isAllyTargeted) {
+            if (event.sourceIsPlayer) Offset(0.50f, 0.76f) else Offset(0.50f, 0.24f)
+        } else {
+            if (event.sourceIsPlayer) Offset(0.52f, 0.24f) else Offset(0.52f, 0.76f)
+        }
+        val resolvedTargetNorms = buildList {
+            val primary = event.targetCenterNorm ?: defaultTargetNorm
+            add(Offset(primary.x.coerceIn(0.10f, 0.90f), primary.y.coerceIn(0.10f, 0.90f)))
+            event.extraTargetNorms.forEach { norm ->
+                add(Offset(norm.x.coerceIn(0.10f, 0.90f), norm.y.coerceIn(0.10f, 0.90f)))
+            }
+        }
         // 1. Full-board elemental / arcane Canvas animation (drawWithCache avoids per-frame allocations)
         Box(
             modifier = Modifier
@@ -280,24 +300,16 @@ private fun SpellSkillVfxLayer(
                     val reusablePath = Path()
                     val w = size.width
                     val h = size.height
-                    val defaultTarget = if (event.sourceIsPlayer) {
-                        Offset(w * 0.52f, h * 0.24f)
-                    } else {
-                        Offset(w * 0.52f, h * 0.76f)
-                    }
                     val minX = w * 0.10f
                     val maxX = w * 0.90f
                     val minY = h * 0.10f
                     val maxY = h * 0.90f
-                    val targetPt = event.targetCenterNorm?.let { norm ->
-                        Offset(
-                            x = (norm.x * w).coerceIn(minX, maxX),
-                            y = (norm.y * h).coerceIn(minY, maxY)
-                        )
-                    } ?: defaultTarget
-                    val allTargets = ArrayList<Offset>(1 + event.extraTargetNorms.size).apply {
-                        add(targetPt)
-                        event.extraTargetNorms.forEach { norm ->
+                    val targetPt = Offset(
+                        x = (resolvedTargetNorms[0].x * w).coerceIn(minX, maxX),
+                        y = (resolvedTargetNorms[0].y * h).coerceIn(minY, maxY)
+                    )
+                    val allTargets = ArrayList<Offset>(resolvedTargetNorms.size).apply {
+                        resolvedTargetNorms.forEach { norm ->
                             add(
                                 Offset(
                                     x = (norm.x * w).coerceIn(minX, maxX),
@@ -446,7 +458,20 @@ private fun SpellSkillVfxLayer(
                                         p = p,
                                         alpha = fadeAlpha,
                                         target = allTargets[idx],
-                                        accent = accent
+                                        accent = accent,
+                                        reusablePath = reusablePath
+                                    )
+                                }
+                            }
+                            SpellVisualStyle.SHADOW_IONIA -> {
+                                for (idx in allTargets.indices) {
+                                    drawShadowIoniaVfx(
+                                        p = p,
+                                        alpha = fadeAlpha,
+                                        origin = originPt,
+                                        target = allTargets[idx],
+                                        accent = accent,
+                                        reusablePath = reusablePath
                                     )
                                 }
                             }
@@ -603,6 +628,48 @@ private fun SpellSkillVfxLayer(
             }
         }
 
+        // Floating target result callout pills (e.g. -3, ĐÓNG BĂNG, THU VỀ, CHOÁNG, KHIÊN)
+        val resultLabel = event.targetResultLabel
+        if (!resultLabel.isNullOrBlank() && style != SpellVisualStyle.CRIMSON_SIPHON) {
+            val p = progress.value
+            val pillAlpha = when {
+                p < 0.26f -> 0f
+                p < 0.38f -> (p - 0.26f) / 0.12f
+                p > 0.80f -> (1f - p) / 0.20f
+                else -> 1f
+            }.coerceIn(0f, 1f)
+            if (pillAlpha > 0.02f) {
+                resolvedTargetNorms.take(4).forEach { norm ->
+                    val tx = norm.x * widthPx
+                    val ty = norm.y * heightPx
+                    val rise = ((p - 0.26f).coerceAtLeast(0f)) * 26f
+                    Surface(
+                        modifier = Modifier
+                            .offset {
+                                IntOffset(
+                                    x = (tx - 38f).roundToInt().coerceIn(8, (widthPx - 96f).roundToInt().coerceAtLeast(8)),
+                                    y = (ty - 42f - rise).roundToInt().coerceAtLeast(10)
+                                )
+                            }
+                            .graphicsLayer { alpha = pillAlpha },
+                        shape = RoundedCornerShape(9.dp),
+                        color = Color(0xEB0B172B),
+                        border = BorderStroke(1.3.dp, accent),
+                        shadowElevation = 4.dp
+                    ) {
+                        Text(
+                            text = resultLabel,
+                            fontFamily = PlusJakartaSansFamily,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 10.5.sp,
+                            color = ParchmentWhite,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+            }
+        }
+
         // 2. Non-touch-blocking Spell/Skill Cast Banner Crest near upper center
         val badgeText = if (event.isSkill || event.card.spellSpeed == SpellSpeed.SKILL) {
             "KỸ NĂNG"
@@ -611,6 +678,7 @@ private fun SpellSkillVfxLayer(
         }
         val portraitRes = cardPortraitRes(event.card.id)
         val ownerBorder = if (event.sourceIsPlayer) accent else CrimsonNexus
+        val ownerTag = if (event.sourceIsPlayer) "BẠN" else "ĐỊCH"
 
         Row(
             modifier = Modifier
@@ -623,18 +691,22 @@ private fun SpellSkillVfxLayer(
                     alpha = computeFadeAlpha(progress.value)
                 }
                 .clip(RoundedCornerShape(20.dp))
-                .background(Color(0xE00A1424))
-                .border(1.4.dp, ownerBorder.copy(alpha = 0.9f), RoundedCornerShape(20.dp))
-                .padding(horizontal = 9.dp, vertical = 4.dp),
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(Color(0xEB0A1322), Color(0xEB152540), Color(0xEB0A1322))
+                    )
+                )
+                .border(1.5.dp, ownerBorder.copy(alpha = 0.94f), RoundedCornerShape(20.dp))
+                .padding(horizontal = 10.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(24.dp)
+                    .size(26.dp)
                     .clip(CircleShape)
                     .background(Color(0xFF172742))
-                    .border(1.2.dp, HextechGoldBright, CircleShape),
+                    .border(1.3.dp, HextechGoldBright, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 if (portraitRes != null) {
@@ -652,7 +724,9 @@ private fun SpellSkillVfxLayer(
                         SpellVisualStyle.BLIZZARD_AOE, SpellVisualStyle.FROST_TARGET -> Icons.Default.AcUnit
                         SpellVisualStyle.SHIELD_GOLDEN_BUFF -> Icons.Default.Shield
                         SpellVisualStyle.CRIMSON_SIPHON -> Icons.Default.WaterDrop
-                        SpellVisualStyle.ARCANE_PROJECTILE, SpellVisualStyle.TEMPEST_LIGHTNING -> Icons.Default.Bolt
+                        SpellVisualStyle.ARCANE_PROJECTILE,
+                        SpellVisualStyle.TEMPEST_LIGHTNING,
+                        SpellVisualStyle.SHADOW_IONIA -> Icons.Default.Bolt
                         SpellVisualStyle.ABYSSAL_CAPTURE, SpellVisualStyle.SEISMIC_COSMIC -> Icons.Default.AutoAwesome
                     }
                     Icon(
@@ -669,12 +743,26 @@ private fun SpellSkillVfxLayer(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
+                    Surface(
+                        shape = RoundedCornerShape(5.dp),
+                        color = ownerBorder.copy(alpha = 0.22f),
+                        border = BorderStroke(0.8.dp, ownerBorder.copy(alpha = 0.85f))
+                    ) {
+                        Text(
+                            text = ownerTag,
+                            fontFamily = InterFontFamily,
+                            fontSize = 7.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = if (event.sourceIsPlayer) HextechGoldBright else Color(0xFFFCA5A5),
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 0.5.dp)
+                        )
+                    }
                     Text(
                         text = event.card.name,
                         style = fantasyHeadingStyle(11.5.sp, ParchmentWhite),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.widthIn(max = 190.dp)
+                        modifier = Modifier.widthIn(max = 185.dp)
                     )
                     if (event.repeatCount > 1) {
                         Surface(
@@ -711,6 +799,15 @@ private fun SpellSkillVfxLayer(
                             fontSize = 8.5.sp,
                             fontWeight = FontWeight.Bold,
                             color = HextechGoldBright
+                        )
+                    }
+                    if (!resultLabel.isNullOrBlank() && style != SpellVisualStyle.CRIMSON_SIPHON) {
+                        Text(
+                            text = "• $resultLabel",
+                            fontFamily = InterFontFamily,
+                            fontSize = 8.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = ParchmentWhite
                         )
                     }
                 }
@@ -830,32 +927,46 @@ private fun DrawScope.drawFrostTargetVfx(
     accent: Color,
     reusablePath: Path
 ) {
-    val ringR = size.minDimension * (0.045f + 0.16f * p)
+    val ringR = size.minDimension * (0.045f + 0.165f * p)
     drawCircle(
         brush = Brush.radialGradient(
-            colors = listOf(Color.White.copy(alpha = 0.24f * alpha), accent.copy(alpha = 0.18f * alpha), Color.Transparent),
+            colors = listOf(Color.White.copy(alpha = 0.28f * alpha), accent.copy(alpha = 0.22f * alpha), Color.Transparent),
             center = target,
-            radius = ringR * 1.35f
+            radius = ringR * 1.45f
         ),
-        radius = ringR * 1.35f,
+        radius = ringR * 1.45f,
         center = target
     )
     drawCircle(
-        color = accent.copy(alpha = 0.80f * alpha),
+        color = accent.copy(alpha = 0.85f * alpha),
         radius = ringR,
         center = target,
-        style = Stroke(width = 2.6.dp.toPx())
+        style = Stroke(width = 2.8.dp.toPx())
+    )
+    // Inner rotating hexagonal frost rune
+    val hexR = ringR * 0.72f
+    reusablePath.reset()
+    for (i in 0 until 6) {
+        val a = (i * 60f + p * 45f) * (PI.toFloat() / 180f)
+        val pt = Offset(target.x + cos(a) * hexR, target.y + sin(a) * hexR)
+        if (i == 0) reusablePath.moveTo(pt.x, pt.y) else reusablePath.lineTo(pt.x, pt.y)
+    }
+    reusablePath.close()
+    drawPath(
+        path = reusablePath,
+        color = Color.White.copy(alpha = 0.74f * alpha),
+        style = Stroke(width = 1.6.dp.toPx())
     )
     for (i in 0 until 8) {
-        val angle = (i * 45f - p * 35f) * (PI.toFloat() / 180f)
-        val dist = size.minDimension * (0.14f * (1f - p * 0.62f))
+        val angle = (i * 45f - p * 38f) * (PI.toFloat() / 180f)
+        val dist = size.minDimension * (0.145f * (1f - p * 0.62f))
         val pos = Offset(target.x + cos(angle) * dist, target.y + sin(angle) * dist)
         drawIceDiamond(
             path = reusablePath,
             center = pos,
             angleRad = angle,
-            length = 9.dp.toPx(),
-            color = if (i % 2 == 0) Color.White.copy(alpha = 0.88f * alpha) else accent.copy(alpha = 0.84f * alpha)
+            length = 9.5.dp.toPx(),
+            color = if (i % 2 == 0) Color.White.copy(alpha = 0.90f * alpha) else accent.copy(alpha = 0.86f * alpha)
         )
     }
 }
@@ -893,6 +1004,18 @@ private fun DrawScope.drawArcaneProjectileVfx(
     val midArcPt = evalQuad(midArcP)
     val beamAlpha = (1f - impactP * 0.88f) * alpha
 
+    // Subtle casting origin rune pulse
+    if (p < 0.44f) {
+        val origP = (p / 0.44f).coerceIn(0f, 1f)
+        val origAlpha = (1f - origP) * 0.72f * alpha
+        drawCircle(
+            color = accent.copy(alpha = origAlpha),
+            radius = (10f + 22f * origP).dp.toPx(),
+            center = origin,
+            style = Stroke(width = 2.dp.toPx())
+        )
+    }
+
     if (beamAlpha > 0.02f && travelP > 0.01f) {
         reusablePath.reset()
         reusablePath.moveTo(tail.x, tail.y)
@@ -901,28 +1024,42 @@ private fun DrawScope.drawArcaneProjectileVfx(
         // Outer soft glow ribbon
         drawPath(
             path = reusablePath,
-            color = accent.copy(alpha = 0.28f * beamAlpha),
-            style = Stroke(width = if (isCannonBarrage) 11.dp.toPx() else 9.dp.toPx(), cap = StrokeCap.Round)
+            color = accent.copy(alpha = 0.32f * beamAlpha),
+            style = Stroke(width = if (isCannonBarrage) 12.dp.toPx() else 10.dp.toPx(), cap = StrokeCap.Round)
         )
         // Bright trail core
         drawPath(
             path = reusablePath,
             brush = Brush.linearGradient(
-                colors = listOf(Color.Transparent, accent.copy(alpha = 0.90f * beamAlpha), Color.White.copy(alpha = beamAlpha)),
+                colors = listOf(Color.Transparent, accent.copy(alpha = 0.92f * beamAlpha), Color.White.copy(alpha = beamAlpha)),
                 start = tail,
                 end = head
             ),
-            style = Stroke(width = if (isCannonBarrage) 4.6.dp.toPx() else 3.8.dp.toPx(), cap = StrokeCap.Round)
+            style = Stroke(width = if (isCannonBarrage) 4.8.dp.toPx() else 4.dp.toPx(), cap = StrokeCap.Round)
         )
+        // Spark droplets trailing behind projectile
+        for (i in 1..3) {
+            val spT = (travelP - i * 0.08f).coerceIn(0f, 1f)
+            val spPt = evalQuad(spT)
+            val jitter = Offset(
+                x = cos(spT * 14f + i * 2f) * 5.dp.toPx(),
+                y = sin(spT * 14f + i * 2f) * 5.dp.toPx()
+            )
+            drawCircle(
+                color = HextechGoldBright.copy(alpha = 0.78f * beamAlpha),
+                radius = (2.8f - i * 0.5f).dp.toPx(),
+                center = spPt + jitter
+            )
+        }
         // Glowing projectile orb
         drawCircle(
-            color = accent.copy(alpha = 0.45f * beamAlpha),
-            radius = if (isCannonBarrage) 10.dp.toPx() else 8.5.dp.toPx(),
+            color = accent.copy(alpha = 0.48f * beamAlpha),
+            radius = if (isCannonBarrage) 11.dp.toPx() else 9.5.dp.toPx(),
             center = head
         )
         drawCircle(
             color = if (isCannonBarrage) HextechGoldBright.copy(alpha = beamAlpha) else Color.White.copy(alpha = beamAlpha),
-            radius = if (isCannonBarrage) 5.dp.toPx() else 4.2.dp.toPx(),
+            radius = if (isCannonBarrage) 5.2.dp.toPx() else 4.5.dp.toPx(),
             center = head
         )
     }
@@ -1153,36 +1290,137 @@ private fun DrawScope.drawTempestVfx(
     p: Float,
     alpha: Float,
     target: Offset,
-    accent: Color
+    accent: Color,
+    reusablePath: Path
 ) {
-    val radius = size.minDimension * (0.055f + 0.16f * p)
+    val radius = size.minDimension * (0.055f + 0.165f * p)
     drawCircle(
         brush = Brush.radialGradient(
-            colors = listOf(accent.copy(alpha = 0.24f * alpha), Color.Transparent),
+            colors = listOf(accent.copy(alpha = 0.28f * alpha), Color.Transparent),
             center = target,
-            radius = radius * 1.35f
+            radius = radius * 1.4f
         ),
-        radius = radius * 1.35f,
+        radius = radius * 1.4f,
         center = target
     )
+    // Jagged lightning strike from above into target
+    if (p < 0.72f) {
+        val boltAlpha = alpha * (1f - (p / 0.72f) * 0.55f)
+        val skyPt = Offset(target.x + 12.dp.toPx(), (target.y - size.height * 0.24f).coerceAtLeast(8f))
+        val mid1 = Offset(target.x - 14.dp.toPx(), (skyPt.y + target.y) * 0.42f)
+        val mid2 = Offset(target.x + 10.dp.toPx(), (skyPt.y + target.y) * 0.72f)
+        reusablePath.reset()
+        reusablePath.moveTo(skyPt.x, skyPt.y)
+        reusablePath.lineTo(mid1.x, mid1.y)
+        reusablePath.lineTo(mid2.x, mid2.y)
+        reusablePath.lineTo(target.x, target.y)
+        drawPath(
+            path = reusablePath,
+            color = accent.copy(alpha = 0.35f * boltAlpha),
+            style = Stroke(width = 8.dp.toPx(), cap = StrokeCap.Round)
+        )
+        drawPath(
+            path = reusablePath,
+            color = Color.White.copy(alpha = 0.92f * boltAlpha),
+            style = Stroke(width = 2.8.dp.toPx(), cap = StrokeCap.Round)
+        )
+    }
     for (i in 0 until 3) {
-        val startAngle = p * 260f + i * 120f
+        val startAngle = p * 270f + i * 120f
         drawArc(
-            color = if (i == 0) HextechGoldBright.copy(alpha = alpha) else accent.copy(alpha = 0.85f * alpha),
+            color = if (i == 0) HextechGoldBright.copy(alpha = alpha) else accent.copy(alpha = 0.88f * alpha),
             startAngle = startAngle,
-            sweepAngle = 78f,
+            sweepAngle = 82f,
             useCenter = false,
             topLeft = Offset(target.x - radius, target.y - radius),
             size = androidx.compose.ui.geometry.Size(radius * 2f, radius * 2f),
-            style = Stroke(width = (3.4f - i * 0.7f).dp.toPx(), cap = StrokeCap.Round)
+            style = Stroke(width = (3.6f - i * 0.7f).dp.toPx(), cap = StrokeCap.Round)
         )
     }
     drawCircle(
-        color = Color.White.copy(alpha = 0.55f * alpha * (1f - p * 0.4f)),
+        color = Color.White.copy(alpha = 0.60f * alpha * (1f - p * 0.4f)),
         radius = radius * 0.62f,
         center = target,
-        style = Stroke(width = 1.6.dp.toPx())
+        style = Stroke(width = 1.8.dp.toPx())
     )
+}
+
+private fun DrawScope.drawShadowIoniaVfx(
+    p: Float,
+    alpha: Float,
+    origin: Offset,
+    target: Offset,
+    accent: Color,
+    reusablePath: Path
+) {
+    val travelP = (p / 0.42f).coerceIn(0f, 1f)
+    val swirlP = ((p - 0.18f) / 0.82f).coerceIn(0f, 1f)
+
+    // Shadow/Ionian silk ribbon from caster to target
+    if (travelP in 0.02f..0.99f || swirlP < 0.55f) {
+        val ribbonAlpha = alpha * (1f - swirlP * 0.78f)
+        val ctrl = Offset((origin.x + target.x) * 0.5f, minOf(origin.y, target.y) - 24.dp.toPx())
+        val inv = 1f - travelP
+        val head = Offset(
+            x = inv * inv * origin.x + 2f * inv * travelP * ctrl.x + travelP * travelP * target.x,
+            y = inv * inv * origin.y + 2f * inv * travelP * ctrl.y + travelP * travelP * target.y
+        )
+        reusablePath.reset()
+        reusablePath.moveTo(origin.x, origin.y)
+        reusablePath.quadraticTo(ctrl.x, ctrl.y, head.x, head.y)
+        drawPath(
+            path = reusablePath,
+            color = accent.copy(alpha = 0.30f * ribbonAlpha),
+            style = Stroke(width = 9.dp.toPx(), cap = StrokeCap.Round)
+        )
+        drawPath(
+            path = reusablePath,
+            brush = Brush.linearGradient(
+                colors = listOf(Color.Transparent, accent.copy(alpha = 0.90f * ribbonAlpha), Color.White.copy(alpha = ribbonAlpha)),
+                start = origin,
+                end = head
+            ),
+            style = Stroke(width = 3.2.dp.toPx(), cap = StrokeCap.Round)
+        )
+    }
+
+    // Twin spiraling Ionian crescent blades around the target
+    val radius = size.minDimension * (0.045f + 0.14f * swirlP)
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(accent.copy(alpha = 0.28f * alpha), Color.Transparent),
+            center = target,
+            radius = radius * 1.45f
+        ),
+        radius = radius * 1.45f,
+        center = target
+    )
+    for (i in 0 until 4) {
+        val startA = swirlP * 320f + i * 90f
+        drawArc(
+            color = if (i % 2 == 0) accent.copy(alpha = 0.92f * alpha) else HextechGoldBright.copy(alpha = 0.85f * alpha),
+            startAngle = startA,
+            sweepAngle = 56f,
+            useCenter = false,
+            topLeft = Offset(target.x - radius, target.y - radius),
+            size = androidx.compose.ui.geometry.Size(radius * 2f, radius * 2f),
+            style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
+        )
+    }
+    // Floating blossom/shadow motes spiraling upward
+    for (i in 0 until 6) {
+        val ang = (i * 60f + swirlP * 180f) * (PI.toFloat() / 180f)
+        val r = radius * (0.55f + 0.50f * swirlP)
+        val motePt = Offset(
+            x = target.x + cos(ang) * r,
+            y = target.y + sin(ang) * r * 0.72f - swirlP * 16.dp.toPx()
+        )
+        drawCircle(
+            color = if (i % 2 == 0) Color.White.copy(alpha = 0.85f * alpha) else accent.copy(alpha = 0.85f * alpha),
+            radius = 2.8.dp.toPx(),
+            center = motePt
+        )
+    }
 }
 
 private fun DrawScope.drawGoldenShieldVfx(
@@ -1193,48 +1431,65 @@ private fun DrawScope.drawGoldenShieldVfx(
     isClash: Boolean,
     reusablePath: Path
 ) {
-    val radius = size.minDimension * (0.05f + 0.15f * p)
+    val radius = size.minDimension * (0.05f + 0.155f * p)
     if (isClash) {
-        val slashLen = size.minDimension * (0.10f + 0.08f * p)
+        val slashLen = size.minDimension * (0.105f + 0.085f * p)
         // Curved twin golden blade arcs instead of flat crossed lines
         reusablePath.reset()
         reusablePath.moveTo(target.x - slashLen, target.y - slashLen * 0.65f)
         reusablePath.quadraticTo(target.x, target.y - slashLen * 0.15f, target.x + slashLen, target.y + slashLen * 0.65f)
         drawPath(
             path = reusablePath,
-            color = HextechGoldBright.copy(alpha = 0.92f * alpha),
-            style = Stroke(width = 3.2.dp.toPx(), cap = StrokeCap.Round)
+            color = HextechGoldBright.copy(alpha = 0.94f * alpha),
+            style = Stroke(width = 3.6.dp.toPx(), cap = StrokeCap.Round)
         )
         reusablePath.reset()
         reusablePath.moveTo(target.x + slashLen, target.y - slashLen * 0.65f)
         reusablePath.quadraticTo(target.x, target.y + slashLen * 0.15f, target.x - slashLen, target.y + slashLen * 0.65f)
         drawPath(
             path = reusablePath,
-            color = Color.White.copy(alpha = 0.90f * alpha),
-            style = Stroke(width = 2.8.dp.toPx(), cap = StrokeCap.Round)
+            color = Color.White.copy(alpha = 0.92f * alpha),
+            style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
         )
     }
     drawCircle(
         brush = Brush.radialGradient(
-            colors = listOf(HextechGold.copy(alpha = 0.24f * alpha), Color.Transparent),
+            colors = listOf(HextechGold.copy(alpha = 0.28f * alpha), Color.Transparent),
             center = target,
-            radius = radius * 1.35f
+            radius = radius * 1.4f
         ),
-        radius = radius * 1.35f,
+        radius = radius * 1.4f,
         center = target
     )
-    drawCircle(
-        color = accent.copy(alpha = 0.88f * alpha),
-        radius = radius,
-        center = target,
+    // Expanding octagonal golden Demacian Aegis crest
+    reusablePath.reset()
+    for (i in 0 until 8) {
+        val a = (i * 45f + 22.5f) * (PI.toFloat() / 180f)
+        val pt = Offset(target.x + cos(a) * radius, target.y + sin(a) * radius)
+        if (i == 0) reusablePath.moveTo(pt.x, pt.y) else reusablePath.lineTo(pt.x, pt.y)
+    }
+    reusablePath.close()
+    drawPath(
+        path = reusablePath,
+        color = accent.copy(alpha = 0.90f * alpha),
         style = Stroke(width = 3.dp.toPx())
     )
     drawCircle(
-        color = ArcaneCyan.copy(alpha = 0.65f * alpha),
-        radius = radius * 0.72f,
+        color = ArcaneCyan.copy(alpha = 0.68f * alpha),
+        radius = radius * 0.68f,
         center = target,
-        style = Stroke(width = 1.6.dp.toPx())
+        style = Stroke(width = 1.8.dp.toPx())
     )
+    // Ascending golden light motes
+    for (i in 0 until 5) {
+        val xOff = (i - 2) * 11.dp.toPx()
+        val yOff = -radius * (0.25f + p * 0.85f) - (i % 2) * 6.dp.toPx()
+        drawCircle(
+            color = HextechGoldBright.copy(alpha = 0.84f * alpha),
+            radius = 2.4.dp.toPx(),
+            center = Offset(target.x + xOff, target.y + yOff)
+        )
+    }
 }
 
 private fun DrawScope.drawSeismicCosmicVfx(
@@ -1247,7 +1502,7 @@ private fun DrawScope.drawSeismicCosmicVfx(
     val r2 = size.minDimension * (0.03f + 0.16f * p)
     drawCircle(
         brush = Brush.radialGradient(
-            colors = listOf(accent.copy(alpha = 0.24f * alpha), Color.Transparent),
+            colors = listOf(accent.copy(alpha = 0.28f * alpha), Color.Transparent),
             center = target,
             radius = r1
         ),
@@ -1255,17 +1510,26 @@ private fun DrawScope.drawSeismicCosmicVfx(
         center = target
     )
     drawCircle(
-        color = accent.copy(alpha = 0.80f * alpha),
+        color = accent.copy(alpha = 0.84f * alpha),
         radius = r1,
         center = target,
-        style = Stroke(width = 2.8.dp.toPx())
+        style = Stroke(width = 3.dp.toPx())
     )
     drawCircle(
-        color = HextechGoldBright.copy(alpha = 0.72f * alpha),
+        color = HextechGoldBright.copy(alpha = 0.76f * alpha),
         radius = r2,
         center = target,
         style = Stroke(width = 1.8.dp.toPx())
     )
+    for (i in 0 until 4) {
+        val ang = (p * 220f + i * 90f) * (PI.toFloat() / 180f)
+        val orb = Offset(target.x + cos(ang) * r2, target.y + sin(ang) * r2)
+        drawCircle(
+            color = Color.White.copy(alpha = 0.85f * alpha),
+            radius = 2.8.dp.toPx(),
+            center = orb
+        )
+    }
 }
 
 private fun DrawScope.drawIceDiamond(
@@ -1391,7 +1655,7 @@ private fun TahmFeastReleaseLayer(
     LaunchedEffect(event.id) {
         progress.animateTo(
             targetValue = 1f,
-            animationSpec = tween(durationMillis = 1500, easing = FastOutSlowInEasing)
+            animationSpec = tween(durationMillis = 1680, easing = FastOutSlowInEasing)
         )
         onFinished(event.id)
     }

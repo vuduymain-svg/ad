@@ -305,7 +305,9 @@ private fun resolveSpellEffectCoreCombat(
                 else -> s.playerBoard.filter { it.template.type != CardType.LANDMARK }.minByOrNull { it.health }
             }
             if (ally != null && enemy != null) {
-                if (enemy.hasSpellShield) {
+                if (!sourceIsPlayer && isAttackingXinZhao6StarSpellImmune(s, enemy)) {
+                    logs.add("Bán Nguyệt Quét Ngang (Xin Zhao 6★): ${enemy.template.name} đang tấn công nên miễn nhiễm ${card.name}!")
+                } else if (enemy.hasSpellShield) {
                     s = if (sourceIsPlayer) {
                         s.copy(enemyBoard = s.enemyBoard.map {
                             if (it.instanceId == enemy.instanceId) it.copy(hasSpellShield = false, keywords = it.keywords - Keyword.SPELLSHIELD) else it
@@ -319,6 +321,7 @@ private fun resolveSpellEffectCoreCombat(
                 } else {
                     val allyStrikeDmg = ally.strikePower
                     val enemyStrikeDmg = enemy.strikePower
+                    val preSingleSeq = s.combatStrikeSeq
                     s = CombatResolutionEngine.performNonCombatStrike(
                         state = s,
                         strikerId = ally.instanceId,
@@ -331,6 +334,10 @@ private fun resolveSpellEffectCoreCombat(
                         logs = logs,
                         rng = activeRng
                     )
+                    val firstStrikeEntries = if (s.combatStrikeSeq > preSingleSeq) {
+                        s.lastCombatStrikeBatch?.strikes.orEmpty()
+                    } else emptyList()
+                    val midSingleSeq = s.combatStrikeSeq
                     s = CombatResolutionEngine.performNonCombatStrike(
                         state = s,
                         strikerId = enemy.instanceId,
@@ -343,6 +350,22 @@ private fun resolveSpellEffectCoreCombat(
                         logs = logs,
                         rng = activeRng
                     )
+                    val secondStrikeEntries = if (s.combatStrikeSeq > midSingleSeq) {
+                        s.lastCombatStrikeBatch?.strikes.orEmpty()
+                    } else emptyList()
+                    if (firstStrikeEntries.isNotEmpty() || secondStrikeEntries.isNotEmpty()) {
+                        val mergedSeq = maxOf(s.combatStrikeSeq + 1, midSingleSeq + 1)
+                        val mergedStrikes = firstStrikeEntries + secondStrikeEntries.mapIndexed { idx, entry ->
+                            entry.copy(laneIndex = 1 + idx)
+                        }
+                        s = s.copy(
+                            combatStrikeSeq = mergedSeq,
+                            lastCombatStrikeBatch = CombatStrikeBatchRecord(
+                                batchId = "strike_batch_$mergedSeq",
+                                strikes = mergedStrikes
+                            )
+                        )
+                    }
                     if (allyStrikeDmg > 0) {
                         s = CombatResolutionEngine.onUnitStrike(s, ally.instanceId, isPlayerStriker = sourceIsPlayer, hitNexus = false, logs = logs)
                     }
@@ -795,6 +818,9 @@ private fun resolveSpellEffectBoardAndBuffs(
                 ?: oppBoard.filter { it.template.type != CardType.LANDMARK }.maxByOrNull { it.effectivePower }
             when {
                 target == null -> logs.add("${card.name} bị mất mục tiêu nên vô hiệu!")
+                !sourceIsPlayer && isAttackingXinZhao6StarSpellImmune(s, target) -> {
+                    logs.add("Bán Nguyệt Quét Ngang (Xin Zhao 6★): ${target.template.name} đang tấn công nên miễn nhiễm ${card.name}!")
+                }
                 target.hasSpellShield -> {
                     s = if (sourceIsPlayer) {
                         s.copy(enemyBoard = s.enemyBoard.map {
@@ -889,9 +915,10 @@ private fun resolveSpellEffectBoardAndBuffs(
             if (targetUnitId != null && target == null) {
                 logs.add("${card.name} bị mất mục tiêu nên phần Đóng Băng & Kích Động vô hiệu!")
             } else if (target != null) {
-                val blockedBySpellShield = target.hasSpellShield
+                val blockedBySpell = target.hasSpellShield ||
+                    (!sourceIsPlayer && isAttackingXinZhao6StarSpellImmune(s, target))
                 s = CombatResolutionEngine.frostbiteUnit(s, target.instanceId, isEnemy = targetIsEnemy, isSpell = true, fromAllyEffect = false, logs = logs)
-                if (!blockedBySpellShield) {
+                if (!blockedBySpell) {
                     val existingTempKws = s.roundTempKeywords[target.instanceId] ?: emptySet()
                     val addTemp = if (target.keywords.contains(Keyword.AGITATED)) emptySet() else setOf(Keyword.AGITATED)
                     val updatedBoard = (if (targetIsEnemy) s.enemyBoard else s.playerBoard).map { u ->
@@ -1142,7 +1169,9 @@ private fun resolveSpellEffectBoardAndBuffs(
                 else -> enemyBoard.filter { it.template.type != CardType.LANDMARK }.minByOrNull { it.effectivePower }
             }
             if (ally != null && enemy != null) {
-                if (enemy.hasSpellShield) {
+                if (!sourceIsPlayer && isAttackingXinZhao6StarSpellImmune(s, enemy)) {
+                    logs.add("Bán Nguyệt Quét Ngang (Xin Zhao 6★): ${enemy.template.name} đang tấn công nên miễn nhiễm ${card.name}!")
+                } else if (enemy.hasSpellShield) {
                     s = if (sourceIsPlayer) {
                         s.copy(enemyBoard = s.enemyBoard.map {
                             if (it.instanceId == enemy.instanceId) it.copy(hasSpellShield = false, keywords = it.keywords - Keyword.SPELLSHIELD) else it
@@ -1357,7 +1386,8 @@ private fun resolveSpellEffectHealingAndRegions(
                         s = triggerFatedOnTarget(s, target.instanceId, sourceIsPlayer = false, logs = logs)
                     }
                     val hpBefore = target.health
-                    val wasSpellShield = target.hasSpellShield
+                    val blockedBySpellImmunity = target.hasSpellShield ||
+                        (!sourceIsPlayer && isAttackingXinZhao6StarSpellImmune(s, target))
                     val isZhonya = !target.isSilenced && target.attachedItems.any { it.cannotTakeDamageOrDie }
                     val isTough = target.keywords.contains(Keyword.TOUGH)
                     s = CombatResolutionEngine.damageUnitWithResult(
@@ -1370,7 +1400,7 @@ private fun resolveSpellEffectHealingAndRegions(
                         logs = logs,
                         rng = activeRng
                     ).first
-                    if (!wasSpellShield && !isZhonya) {
+                    if (!blockedBySpellImmunity && !isZhonya) {
                         val excess = maxOf(0, dmg - hpBefore - (if (isTough) 1 else 0))
                         if (excess > 0) {
                             s = if (sourceIsPlayer) {
@@ -2414,6 +2444,8 @@ private fun resolveSpellEffectVladimirAndZed(
                 val liveEnemy = enemy?.let { targetE -> curOppBoard.find { it.instanceId == targetE.instanceId } }
                 if (liveEnemy == null) {
                     logs.add("${card.name}: Kẻ địch mục tiêu không còn trên sân để nhận Cảm Tử.")
+                } else if (!sourceIsPlayer && isAttackingXinZhao6StarSpellImmune(s, liveEnemy)) {
+                    logs.add("Bán Nguyệt Quét Ngang (Xin Zhao 6★): ${liveEnemy.template.name} đang tấn công nên miễn nhiễm ${card.name}!")
                 } else if (liveEnemy.hasSpellShield) {
                     val ssTempKws = s.roundTempKeywords.toMutableMap()
                     val enemyTemp = ssTempKws[liveEnemy.instanceId]

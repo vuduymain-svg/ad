@@ -168,13 +168,13 @@ object CombatSimulator {
             }
             CardEffectType.ENTOMB_UNIT -> {
                 val bestThreat = state.playerBoard
-                    .filter { it.template.type != CardType.LANDMARK && !it.hasSpellShield }
+                    .filter { it.template.type != CardType.LANDMARK && !it.hasSpellShield && !isAttackingXinZhao6StarSpellImmune(state, it) }
                     .maxOfOrNull { threatScore(it, state) } ?: 0.0
                 effectValue += bestThreat
             }
             CardEffectType.BURIED_IN_ICE -> {
                 val totalThreat = state.playerBoard
-                    .filter { it.template.type != CardType.LANDMARK && !it.hasSpellShield }
+                    .filter { it.template.type != CardType.LANDMARK && !it.hasSpellShield && !isAttackingXinZhao6StarSpellImmune(state, it) }
                     .sumOf { threatScore(it, state) }
                 effectValue += totalThreat
             }
@@ -211,6 +211,13 @@ object CombatSimulator {
             effectValue += 2.2
         } else if (card.id == "card_hau_dai_vien" && state.playerBoard.any { it.template.type != CardType.LANDMARK && !it.isStunned }) {
             effectValue += 3.0
+        } else if (card.id == "card_nghe_nhan") {
+            val bestRecall = state.playerBoard
+                .filter { it.template.type != CardType.LANDMARK && it.effectivePower < simulatedUnit.effectivePower }
+                .maxByOrNull { threatScore(it, state) }
+            if (bestRecall != null) {
+                effectValue += threatScore(bestRecall, state) * 0.8 + 1.5
+            }
         }
 
         if (card.requiresAllySacrificeOnPlay) {
@@ -315,9 +322,14 @@ object CombatSimulator {
             }
             if (!hitsUnit) continue
 
-            if (isHostileToUnit && hasSpellShield) {
-                hasSpellShield = false
-                continue
+            if (isHostileToUnit) {
+                if (state != null && isAttackingXinZhao6StarSpellImmune(state, unit)) {
+                    continue
+                }
+                if (hasSpellShield) {
+                    hasSpellShield = false
+                    continue
+                }
             }
 
             when (card.effectType) {

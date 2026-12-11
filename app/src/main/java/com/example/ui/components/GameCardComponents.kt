@@ -724,6 +724,7 @@ private val FULL_FRAME_CARD_IDS = setOf(
     "card_ao_ma",
     "card_binh_minh_va_hoang_hon",
     "card_linh_canh_greenglade",
+    "card_nghe_nhan",
     "card_dau_hieu_xuan_sang",
     "card_hau_dai_vien",
     "skill_hau_dai_vien",
@@ -889,6 +890,7 @@ fun cardPortraitRes(cardId: String): Int? = when (cardId) {
     "card_ao_ma" -> R.drawable.img_zed_ao_ma
     "card_binh_minh_va_hoang_hon" -> R.drawable.img_zed_binh_minh_va_hoang_hon
     "card_linh_canh_greenglade" -> R.drawable.img_zed_linh_canh_greenglade
+    "card_nghe_nhan" -> R.drawable.img_zed_nghe_nhan
     "card_dau_hieu_xuan_sang" -> R.drawable.img_zed_dau_hieu_xuan_sang
     "card_hau_dai_vien", "skill_hau_dai_vien" -> R.drawable.img_zed_hau_dai_vien
     "card_warning_shot" -> R.drawable.img_warning_shot
@@ -1498,7 +1500,7 @@ fun UnitToken(
     LaunchedEffect(unit.instanceId) {
         spawnScale.animateTo(
             targetValue = 1f,
-            animationSpec = tween(durationMillis = 180)
+            animationSpec = tween(durationMillis = 210)
         )
     }
 
@@ -1522,14 +1524,29 @@ fun UnitToken(
 
     var prevHealth by remember(unit.instanceId) { mutableIntStateOf(unit.health) }
     var damageDelta by remember(unit.instanceId) { mutableIntStateOf(0) }
+    var healDelta by remember(unit.instanceId) { mutableIntStateOf(0) }
+    val hitShakeOffset = remember(unit.instanceId) { Animatable(0f) }
     LaunchedEffect(unit.health) {
-        if (unit.health < prevHealth) {
-            damageDelta = prevHealth - unit.health
-            prevHealth = unit.health
-            kotlinx.coroutines.delay(600)
-            damageDelta = 0
-        } else {
-            prevHealth = unit.health
+        when {
+            unit.health < prevHealth -> {
+                damageDelta = prevHealth - unit.health
+                healDelta = 0
+                prevHealth = unit.health
+                hitShakeOffset.snapTo(8f)
+                hitShakeOffset.animateTo(-6f, tween(55))
+                hitShakeOffset.animateTo(4f, tween(55))
+                hitShakeOffset.animateTo(0f, tween(70))
+                kotlinx.coroutines.delay(580)
+                damageDelta = 0
+            }
+            unit.health > prevHealth -> {
+                healDelta = unit.health - prevHealth
+                damageDelta = 0
+                prevHealth = unit.health
+                kotlinx.coroutines.delay(740)
+                healDelta = 0
+            }
+            else -> prevHealth = unit.health
         }
     }
 
@@ -1537,6 +1554,7 @@ fun UnitToken(
     val isLeveledChampion = isChampion && unit.isLeveledUp
     val targetBorderColor = when {
         damageDelta > 0 -> SemanticDanger
+        healDelta > 0 -> SemanticHeal
         isTargetLocked -> AccentGold
         skillDrainDamage != null && skillDrainDamage > 0 -> Color(0xFFEF4444)
         isSelected -> AccentIce
@@ -1583,6 +1601,7 @@ fun UnitToken(
                 val combinedScale = spawnScale.value * levelUpScale.value
                 scaleX = combinedScale
                 scaleY = combinedScale
+                translationX = hitShakeOffset.value
             }
             .size(width = tileWidth, height = tileHeight)
             .minimumInteractiveComponentSize()
@@ -2115,22 +2134,24 @@ fun UnitToken(
             }
         }
 
-        // Floating Damage Delta Pill
+        // Floating Damage & Heal Delta Pills
         AnimatedVisibility(
-            visible = damageDelta > 0,
-            enter = fadeIn(tween(120)),
-            exit = fadeOut(tween(200)),
+            visible = damageDelta > 0 || healDelta > 0,
+            enter = fadeIn(tween(130)),
+            exit = fadeOut(tween(220)),
             modifier = Modifier.align(Alignment.Center)
         ) {
+            val isDamage = damageDelta > 0
             Surface(
                 shape = RoundedCornerShape(GameRadius.badge),
-                color = SemanticDanger,
-                border = BorderStroke(1.dp, TextPrimary)
+                color = if (isDamage) SemanticDanger else SemanticHeal,
+                border = BorderStroke(1.2.dp, TextPrimary),
+                shadowElevation = 4.dp
             ) {
                 Text(
-                    text = "-$damageDelta",
-                    style = statNumericStyle((statFontSize.value * 0.9f).coerceAtLeast(10f).sp, TextPrimary),
-                    modifier = Modifier.padding(horizontal = GameSpacing.xs, vertical = 1.dp)
+                    text = if (isDamage) "-$damageDelta" else "+$healDelta",
+                    style = statNumericStyle((statFontSize.value * 0.96f).coerceAtLeast(10.5f).sp, TextPrimary),
+                    modifier = Modifier.padding(horizontal = GameSpacing.xs + 2.dp, vertical = 1.5.dp)
                 )
             }
         }

@@ -416,6 +416,11 @@ internal fun recallUnit(
     val target = board.find { it.instanceId == unitId } ?: return s
     if (target.template.type == CardType.LANDMARK) return s
 
+    if (isSpell && !fromAllyEffect && isAttackingXinZhao6StarSpellImmune(s, target)) {
+        logs.add("Bán Nguyệt Quét Ngang (Xin Zhao 6★): ${target.template.name} đang tấn công nên miễn nhiễm bài phép!")
+        return s
+    }
+
     if (isSpell && !fromAllyEffect && target.hasSpellShield) {
         val updated = board.map {
             if (it.instanceId == unitId) it.copy(hasSpellShield = false, keywords = it.keywords - Keyword.SPELLSHIELD) else it
@@ -535,6 +540,11 @@ internal fun obliterateUnit(
     val target = board.find { it.instanceId == unitId } ?: return s
     if (target.template.type == CardType.LANDMARK && !allowLandmark) return s
 
+    if (isSpell && !fromAllyEffect && isAttackingXinZhao6StarSpellImmune(s, target)) {
+        logs.add("Bán Nguyệt Quét Ngang (Xin Zhao 6★): ${target.template.name} đang tấn công nên miễn nhiễm bài phép!")
+        return s
+    }
+
     if (isSpell && !fromAllyEffect && target.hasSpellShield) {
         val updated = board.map {
             if (it.instanceId == unitId) it.copy(hasSpellShield = false, keywords = it.keywords - Keyword.SPELLSHIELD) else it
@@ -594,6 +604,11 @@ internal fun captureUnit(
     val target = targetBoard.find { it.instanceId == targetId } ?: return s
     if (target.template.type == CardType.LANDMARK) return s
     if (captorId == targetId) return s
+
+    if (isSpell && !fromAllyEffect && isAttackingXinZhao6StarSpellImmune(s, target)) {
+        logs.add("Bán Nguyệt Quét Ngang (Xin Zhao 6★): ${target.template.name} đang tấn công nên miễn nhiễm bài phép!")
+        return s
+    }
 
     if (isSpell && !fromAllyEffect && target.hasSpellShield) {
         val updated = targetBoard.map {
@@ -726,6 +741,11 @@ internal fun silenceUnit(
     val target = board.find { it.instanceId == unitId } ?: return s
     if (target.template.type == CardType.LANDMARK) return s
 
+    if (isSpell && !fromAllyEffect && isAttackingXinZhao6StarSpellImmune(s, target)) {
+        logs.add("Bán Nguyệt Quét Ngang (Xin Zhao 6★): ${target.template.name} đang tấn công nên miễn nhiễm bài phép!")
+        return s
+    }
+
     if (isSpell && !fromAllyEffect && target.hasSpellShield) {
         val updated = board.map {
             if (it.instanceId == unitId) it.copy(hasSpellShield = false, keywords = it.keywords - Keyword.SPELLSHIELD) else it
@@ -834,6 +854,11 @@ internal fun applyGloom(
     val target = board.find { it.instanceId == unitId } ?: return state
     if (target.template.type == CardType.LANDMARK) return state
 
+    if (isSpell && !fromAllyEffect && isAttackingXinZhao6StarSpellImmune(state, target)) {
+        logs.add("Bán Nguyệt Quét Ngang (Xin Zhao 6★): ${target.template.name} đang tấn công nên miễn nhiễm bài phép!")
+        return state
+    }
+
     if (isSpell && !fromAllyEffect && target.hasSpellShield) {
         val updated = board.map {
             if (it.instanceId == unitId) it.copy(hasSpellShield = false, keywords = it.keywords - Keyword.SPELLSHIELD) else it
@@ -873,6 +898,11 @@ internal fun frostbiteUnit(
     val board = if (isEnemy) state.enemyBoard else state.playerBoard
     val target = board.find { it.instanceId == unitId } ?: return state
     if (target.template.type == CardType.LANDMARK) return state
+
+    if (isSpell && !fromAllyEffect && isAttackingXinZhao6StarSpellImmune(state, target)) {
+        logs.add("Bán Nguyệt Quét Ngang (Xin Zhao 6★): ${target.template.name} đang tấn công nên miễn nhiễm bài phép!")
+        return state
+    }
 
     if (isSpell && !fromAllyEffect && target.hasSpellShield) {
         val updated = board.map {
@@ -921,6 +951,11 @@ internal fun stunUnit(
     val board = if (isEnemy) s.enemyBoard else s.playerBoard
     val target = board.find { it.instanceId == unitId } ?: return s
     if (target.template.type == CardType.LANDMARK) return s
+
+    if (isSpell && !fromAllyEffect && isAttackingXinZhao6StarSpellImmune(s, target)) {
+        logs.add("Bán Nguyệt Quét Ngang (Xin Zhao 6★): ${target.template.name} đang tấn công nên miễn nhiễm bài phép!")
+        return s
+    }
 
     if (isSpell && !fromAllyEffect && target.hasSpellShield) {
         val updated = board.map {

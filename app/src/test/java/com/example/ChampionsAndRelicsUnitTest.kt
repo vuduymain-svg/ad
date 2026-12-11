@@ -1169,19 +1169,25 @@ class ChampionsAndRelicsUnitTest {
         assertFalse(afterFirstCombat.playerHasAttackToken)
         assertTrue(afterFirstCombat.enemyHasAttackToken)
 
-        // 2. If Player develops a unit instead of open-attacking while both hold tokens, priority passes to AI,
-        // and AI re-evaluates board & immediately open-attacks instead of summoning enemyFollowerInHand!
+        // 2. If Player develops a unit instead of open-attacking while both hold tokens, priority passes to AI.
+        // Non-lethal AI develops its playable unit first to exhaust usable mana, then attacks once Player passes (or mana is spent).
         val afterPlayerDevelops = CombatEngine.playCardFromHand(bothPlayerPriority, "hc_p_unit")
         assertEquals(PriorityHolder.ENEMY, afterPlayerDevelops.priorityHolder)
         assertTrue(afterPlayerDevelops.playerHasAttackToken)
         assertTrue(afterPlayerDevelops.enemyHasAttackToken)
 
-        val aiFirstStrike = EnemyAIController.executeTurn(afterPlayerDevelops)
-        // AI chose to open-attack immediately instead of summoning enemyFollowerInHand
+        val aiDeveloped = EnemyAIController.executeTurn(afterPlayerDevelops)
+        assertEquals(CombatPhase.MAIN_ACTION_PHASE, aiDeveloped.phase)
+        assertEquals(2, aiDeveloped.enemyBoard.size)
+        assertTrue(aiDeveloped.enemyHand.isEmpty())
+        assertTrue(aiDeveloped.playerHasAttackToken)
+        assertTrue(aiDeveloped.enemyHasAttackToken)
+
+        val afterPlayerPass = CombatEngine.passPriority(aiDeveloped)
+        val aiFirstStrike = EnemyAIController.executeTurn(afterPlayerPass)
         assertEquals(CombatPhase.COMBAT_DECLARE_BLOCK_PHASE, aiFirstStrike.phase)
         assertFalse(aiFirstStrike.playerInitiatedCombat)
-        assertEquals(1, aiFirstStrike.enemyBoard.size)
-        assertEquals(1, aiFirstStrike.enemyHand.size)
+        assertEquals(2, aiFirstStrike.enemyBoard.size)
         // Only enemy token was consumed; player token remains intact for the second attack in the same round!
         assertFalse(aiFirstStrike.enemyHasAttackToken)
         assertTrue(aiFirstStrike.playerHasAttackToken)

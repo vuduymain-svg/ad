@@ -3,6 +3,7 @@ package com.example
 import com.example.engine.CombatEngine
 import com.example.engine.CombatPhase
 import com.example.engine.CombatState
+import com.example.engine.CombatStrikeType
 import com.example.engine.EnemyAIController
 import com.example.engine.OracleEyeSimulator
 import com.example.engine.PriorityHolder
@@ -1768,10 +1769,10 @@ class CombatRulesAndKeywordsUnitTest {
         val afterStackAi = EnemyAIController.executeTurn(doubleStackState)
         assertFalse("AI should not waste Barrier when unit still dies on stack", afterStackAi.enemyBoard.singleOrNull()?.hasBarrier == true)
 
-        // 4. Empty-board open attack punish: player has empty board and 14 HP; AI has two 4|4 units -> open attacks immediately instead of developing
+        // 4. Non-lethal AI with mana waits to spend mana first; lethal or exhausted usable mana attacks empty board immediately
         val aiA = UnitOnBoard("e_a", CardCatalog.getCard("card_cithria"), ownerIsPlayer = false, power = 4, health = 4, maxHealth = 4, keywords = emptySet())
         val aiB = UnitOnBoard("e_b", CardCatalog.getCard("card_cithria"), ownerIsPlayer = false, power = 4, health = 4, maxHealth = 4, keywords = emptySet())
-        val punishState = testBaseState(
+        val nonLethalWaitState = testBaseState(
             playerBoard = emptyList(),
             enemyBoard = listOf(aiA, aiB),
             enemyHand = listOf(CardCatalog.getCard("card_cithria")),
@@ -1779,8 +1780,117 @@ class CombatRulesAndKeywordsUnitTest {
             phase = CombatPhase.MAIN_ACTION_PHASE,
             priorityHolder = PriorityHolder.ENEMY
         ).copy(playerNexusHp = 14, enemyHasAttackToken = true)
-        val afterPunish = EnemyAIController.executeTurn(punishState)
-        assertEquals(CombatPhase.COMBAT_DECLARE_BLOCK_PHASE, afterPunish.phase)
-        assertEquals(setOf("e_a", "e_b"), afterPunish.attackingUnitIds.toSet())
+        val afterDevelop = EnemyAIController.executeTurn(nonLethalWaitState)
+        assertEquals(CombatPhase.MAIN_ACTION_PHASE, afterDevelop.phase)
+        assertEquals(3, afterDevelop.enemyBoard.size)
+
+        val lethalPunishState = nonLethalWaitState.copy(playerNexusHp = 8)
+        val afterLethalPunish = EnemyAIController.executeTurn(lethalPunishState)
+        assertEquals(CombatPhase.COMBAT_DECLARE_BLOCK_PHASE, afterLethalPunish.phase)
+        assertEquals(setOf("e_a", "e_b"), afterLethalPunish.attackingUnitIds.toSet())
+    }
+
+    @Test
+    fun `combat resolution and strike spells record CombatStrikeBatchRecord events accurately`() {
+        val atkBlocked = UnitOnBoard(
+            instanceId = "p_atk1",
+            template = CardCatalog.getCard("card_ruthless_raider"),
+            ownerIsPlayer = true,
+            power = 5,
+            health = 3,
+            maxHealth = 3,
+            keywords = setOf(Keyword.QUICK_ATTACK, Keyword.OVERWHELM)
+        )
+        val atkDirect = UnitOnBoard(
+            instanceId = "p_atk2",
+            template = CardCatalog.getCard("card_cithria"),
+            ownerIsPlayer = true,
+            power = 3,
+            health = 2,
+            maxHealth = 2,
+            keywords = emptySet()
+        )
+        val enemyBlocker = UnitOnBoard(
+            instanceId = "e_blk",
+            template = CardCatalog.getCard("card_cithria"),
+            ownerIsPlayer = false,
+            power = 2,
+            health = 2,
+            maxHealth = 2,
+            keywords = emptySet()
+        )
+
+        val combatState = testBaseState(
+            playerBoard = listOf(atkBlocked, atkDirect),
+            enemyBoard = listOf(enemyBlocker),
+            phase = CombatPhase.COMBAT_DECLARE_BLOCK_PHASE,
+            priorityHolder = PriorityHolder.PLAYER,
+            playerInitiatedCombat = true,
+            attackingUnitIds = listOf("p_atk1", "p_atk2"),
+            blockPairings = mapOf("p_atk1" to "e_blk")
+        ).copy(enemyNexusHp = 20, enemyMaxHp = 20)
+
+        val afterCombat = CombatEngine.resolveCombatResolution(
+            combatState,
+            playerIsAttacking = true,
+            logs = combatState.combatLog.toMutableList()
+        )
+        val combatBatch = afterCombat.lastCombatStrikeBatch
+        assertNotNull(combatBatch)
+        assertEquals(2, combatBatch!!.strikes.size)
+
+        val clashEntry = combatBatch.strikes[0]
+        assertEquals(CombatStrikeType.CLASH_EXCHANGE, clashEntry.strikeType)
+        assertEquals("p_atk1", clashEntry.attackerId)
+        assertEquals("e_blk", clashEntry.targetId)
+        assertEquals(2, clashEntry.attackerDamage)
+        assertEquals(0, clashEntry.blockerDamage) // Quick Attack killed blocker before retaliation
+        assertEquals(3, clashEntry.nexusOverflowDamage)
+        assertTrue(clashEntry.isFirstStrike)
+        assertTrue(clashEntry.isOverwhelm)
+        assertTrue(clashEntry.attackerKilledTarget)
+
+        val nexusEntry = combatBatch.strikes[1]
+        assertEquals(CombatStrikeType.UNBLOCKED_NEXUS, nexusEntry.strikeType)
+        assertEquals("p_atk2", nexusEntry.attackerId)
+        assertEquals("ENEMY_NEXUS", nexusEntry.targetId)
+        assertEquals(3, nexusEntry.attackerDamage)
+
+        // Non-combat strike spell (Single Combat) records NON_COMBAT_STRIKE entries
+        val striker = UnitOnBoard("p_s", CardCatalog.getCard("card_cithria"), ownerIsPlayer = true, power = 4, health = 4, maxHealth = 4, keywords = emptySet())
+        val barrierEnemy = UnitOnBoard("e_b", CardCatalog.getCard("card_cithria"), ownerIsPlayer = false, power = 2, health = 2, maxHealth = 2, keywords = setOf(Keyword.BARRIER), hasBarrier = true)
+        val strikeSpell = HandCardInstance(
+            instanceId = "hc_strike",
+            template = CardCatalog.getCard("card_single_combat"),
+            effectiveCost = 2
+        )
+        val spellState = testBaseState(
+            playerBoard = listOf(striker),
+            enemyBoard = listOf(barrierEnemy),
+            playerHand = listOf(strikeSpell),
+            phase = CombatPhase.COMBAT_DECLARE_ATTACK_PHASE,
+            priorityHolder = PriorityHolder.PLAYER,
+            attackingUnitIds = listOf("p_s")
+        ).copy(playerMana = 2)
+
+        val onStack = CombatEngine.playCardFromHand(spellState, "hc_strike", targetUnitId = "p_s|e_b")
+        val afterSpell = EnemyAIController.executeTurn(onStack)
+        val spellBatch = afterSpell.lastCombatStrikeBatch
+        assertNotNull(spellBatch)
+        val allyStrike = spellBatch!!.strikes.firstOrNull {
+            it.strikeType == CombatStrikeType.NON_COMBAT_STRIKE && it.attackerId == "p_s"
+        }
+        assertNotNull(allyStrike)
+        assertEquals("e_b", allyStrike!!.targetId)
+        assertEquals(0, allyStrike.attackerDamage)
+        assertTrue(allyStrike.blockerHitBarrier)
+        assertFalse(allyStrike.attackerKilledTarget)
+
+        val enemyRetaliation = spellBatch.strikes.firstOrNull {
+            it.strikeType == CombatStrikeType.NON_COMBAT_STRIKE && it.attackerId == "e_b"
+        }
+        assertNotNull(enemyRetaliation)
+        assertEquals("p_s", enemyRetaliation!!.targetId)
+        assertEquals(2, enemyRetaliation.attackerDamage)
     }
 }

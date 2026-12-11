@@ -472,4 +472,130 @@ class XinZhaoChampionUnitTest {
         assertEquals(1, unchallengedState.enemyBoard.count { !it.isStunned })
         assertEquals(2, unchallengedState.enemyBoard.count { it.isStunned })
     }
+
+    @Test
+    fun `6 star xin zhao is immune to all enemy spells while attacking without consuming spellshield`() {
+        val xinTmpl = CardCatalog.getCard("card_xin_zhao")
+        val enemyTmpl = CardCatalog.getCard("card_badgerbear")
+        val mysticShot = CardCatalog.getCard("card_mystic_shot")
+        val steelTempest = CardCatalog.getCard("card_steel_tempest")
+        val flashFreeze = CardCatalog.getCard("card_flash_freeze")
+        val recallSpell = CardCatalog.getCard("card_will_of_ionia")
+        val buriedInIce = CardCatalog.getCard("card_buried_in_ice")
+        val possession = CardCatalog.getCard("card_possession")
+        val singleCombat = CardCatalog.getCard("card_single_combat")
+        val allyBuff = CardCatalog.getCard("card_hay_vung_vang")
+
+        var state = baseXinState(
+            starLevel = 6,
+            playerBoard = listOf(
+                UnitOnBoard(
+                    instanceId = "u_xin",
+                    template = xinTmpl,
+                    ownerIsPlayer = true,
+                    power = 4,
+                    health = 6,
+                    maxHealth = 6,
+                    keywords = setOf(Keyword.CHALLENGER, Keyword.SPELLSHIELD),
+                    hasSpellShield = true
+                )
+            ),
+            enemyBoard = listOf(
+                UnitOnBoard("e_1", enemyTmpl, false, 4, 5, 5, emptySet())
+            ),
+            phase = CombatPhase.COMBAT_DECLARE_ATTACK_PHASE
+        ).copy(attackingUnitIds = listOf("u_xin"))
+
+        // Commit player attack -> phase = COMBAT_DECLARE_BLOCK_PHASE, playerInitiatedCombat = true
+        state = CombatResolutionEngine.commitPlayerAttack(state, Random(12))
+        assertTrue(state.attackingUnitIds.contains("u_xin"))
+
+        // Enemy casts multiple consecutive spells targeting / hitting attacking Xin Zhao
+        val logs = mutableListOf<String>()
+        state = SpellResolver.resolveSingleSpellEffect(state, mysticShot, sourceIsPlayer = false, logs = logs, targetUnitId = "u_xin", rng = Random(12))
+        state = SpellResolver.resolveSingleSpellEffect(state, steelTempest, sourceIsPlayer = false, logs = logs, targetUnitId = "u_xin", rng = Random(12))
+        state = SpellResolver.resolveSingleSpellEffect(state, flashFreeze, sourceIsPlayer = false, logs = logs, targetUnitId = "u_xin", rng = Random(12))
+        state = SpellResolver.resolveSingleSpellEffect(state, recallSpell, sourceIsPlayer = false, logs = logs, targetUnitId = "u_xin", rng = Random(12))
+        state = SpellResolver.resolveSingleSpellEffect(state, buriedInIce, sourceIsPlayer = false, logs = logs, targetUnitId = null, rng = Random(12))
+        state = SpellResolver.resolveSingleSpellEffect(state, possession, sourceIsPlayer = false, logs = logs, targetUnitId = "u_xin", rng = Random(12))
+        state = SpellResolver.resolveSingleSpellEffect(state, singleCombat, sourceIsPlayer = false, logs = logs, targetUnitId = "e_1|u_xin", rng = Random(12))
+        state = CombatResolutionEngine.silenceUnit(state, "u_xin", isEnemy = false, isSpell = true, fromAllyEffect = false, logs = logs)
+
+        val xinAfterEnemySpells = state.playerBoard.find { it.instanceId == "u_xin" }
+        assertNotNull(xinAfterEnemySpells)
+        assertEquals(6, xinAfterEnemySpells!!.health)
+        assertEquals(4, xinAfterEnemySpells.effectivePower)
+        assertFalse(xinAfterEnemySpells.isStunned)
+        assertFalse(xinAfterEnemySpells.isFrostbitten)
+        assertFalse(xinAfterEnemySpells.isSilenced)
+        // SpellShield is preserved because 6★ immunity blocks spells directly
+        assertTrue(xinAfterEnemySpells.hasSpellShield)
+
+        // Player's own ally buff spell still works on attacking Xin Zhao
+        state = SpellResolver.resolveSingleSpellEffect(state, allyBuff, sourceIsPlayer = true, logs = logs, targetUnitId = "u_xin", rng = Random(12))
+        val xinAfterAllyBuff = state.playerBoard.find { it.instanceId == "u_xin" }!!
+        assertTrue(xinAfterAllyBuff.health > 6)
+
+        // After combat finishes, Xin Zhao is no longer attacking -> enemy spell now affects him normally (pops SpellShield then damages)
+        state = CombatResolutionEngine.finishPlayerAttackCombat(state, Random(12))
+        assertEquals(CombatPhase.MAIN_ACTION_PHASE, state.phase)
+        assertFalse(state.attackingUnitIds.contains("u_xin"))
+
+        state = SpellResolver.resolveSingleSpellEffect(state, mysticShot, sourceIsPlayer = false, logs = logs, targetUnitId = "u_xin", rng = Random(12))
+        val xinAfterPostCombatFirstSpell = state.playerBoard.find { it.instanceId == "u_xin" }!!
+        assertFalse(xinAfterPostCombatFirstSpell.hasSpellShield)
+
+        val hpBeforeSecond = xinAfterPostCombatFirstSpell.health
+        state = SpellResolver.resolveSingleSpellEffect(state, mysticShot, sourceIsPlayer = false, logs = logs, targetUnitId = "u_xin", rng = Random(12))
+        val xinAfterPostCombatSecondSpell = state.playerBoard.find { it.instanceId == "u_xin" }!!
+        assertEquals(hpBeforeSecond - mysticShot.effectValue, xinAfterPostCombatSecondSpell.health)
+    }
+
+    @Test
+    fun `xin zhao spell immunity requires 6 star and active attack via free attack or standard attack`() {
+        val xinTmpl = CardCatalog.getCard("card_xin_zhao")
+        val enemyTmpl = CardCatalog.getCard("card_badgerbear")
+        val mysticShot = CardCatalog.getCard("card_mystic_shot")
+        val steelTempest = CardCatalog.getCard("card_steel_tempest")
+        val logs = mutableListOf<String>()
+
+        // 1) At 5★ while attacking, Xin Zhao is NOT spell-immune
+        var fiveStarState = baseXinState(
+            starLevel = 5,
+            playerBoard = listOf(UnitOnBoard("u_xin", xinTmpl, true, 4, 6, 6, setOf(Keyword.CHALLENGER))),
+            enemyBoard = listOf(UnitOnBoard("e_1", enemyTmpl, false, 3, 5, 5, emptySet())),
+            phase = CombatPhase.COMBAT_DECLARE_ATTACK_PHASE
+        ).copy(attackingUnitIds = listOf("u_xin"))
+        fiveStarState = CombatResolutionEngine.commitPlayerAttack(fiveStarState, Random(20))
+        fiveStarState = SpellResolver.resolveSingleSpellEffect(fiveStarState, mysticShot, sourceIsPlayer = false, logs = logs, targetUnitId = "u_xin", rng = Random(20))
+        assertEquals(4, fiveStarState.playerBoard.find { it.instanceId == "u_xin" }!!.health)
+
+        // 2) At 6★ when Free Attacking, Xin Zhao IS spell-immune
+        var freeAtkState = baseXinState(
+            starLevel = 6,
+            playerBoard = listOf(UnitOnBoard("u_xin", xinTmpl, true, 4, 6, 6, setOf(Keyword.CHALLENGER))),
+            enemyBoard = listOf(UnitOnBoard("e_1", enemyTmpl, false, 3, 5, 5, emptySet())),
+            phase = CombatPhase.MAIN_ACTION_PHASE
+        )
+        freeAtkState = CombatResolutionEngine.startFreeAttack(freeAtkState, listOf("u_xin"), playerIsAttacking = true, logs = logs, rng = Random(21))
+        freeAtkState = SpellResolver.resolveSingleSpellEffect(freeAtkState, steelTempest, sourceIsPlayer = false, logs = logs, targetUnitId = "u_xin", rng = Random(21))
+        freeAtkState = SpellResolver.resolveSingleSpellEffect(freeAtkState, mysticShot, sourceIsPlayer = false, logs = logs, targetUnitId = "u_xin", rng = Random(21))
+        val freeAtkXin = freeAtkState.playerBoard.find { it.instanceId == "u_xin" }!!
+        assertFalse(freeAtkXin.isStunned)
+        assertEquals(6, freeAtkXin.health)
+
+        // 3) At 6★ when defending (not attacking), enemy spells still hit Xin Zhao normally
+        var defendingState = baseXinState(
+            starLevel = 6,
+            playerBoard = listOf(UnitOnBoard("u_xin", xinTmpl, true, 4, 6, 6, setOf(Keyword.CHALLENGER))),
+            enemyBoard = listOf(UnitOnBoard("e_1", enemyTmpl, false, 3, 5, 5, emptySet())),
+            phase = CombatPhase.COMBAT_DECLARE_BLOCK_PHASE
+        ).copy(
+            playerInitiatedCombat = false,
+            attackingUnitIds = listOf("e_1"),
+            blockPairings = mapOf("e_1" to "u_xin")
+        )
+        defendingState = SpellResolver.resolveSingleSpellEffect(defendingState, mysticShot, sourceIsPlayer = false, logs = logs, targetUnitId = "u_xin", rng = Random(22))
+        assertEquals(4, defendingState.playerBoard.find { it.instanceId == "u_xin" }!!.health)
+    }
 }

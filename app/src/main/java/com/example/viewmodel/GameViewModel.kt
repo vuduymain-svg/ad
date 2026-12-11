@@ -144,7 +144,7 @@ data class GameUiState(
 
 class GameViewModel(
     internal val repository: GameRepository,
-    internal val aiStepDelayMs: Long = 500L
+    internal val aiStepDelayMs: Long = 560L
 ) : ViewModel() {
 
     internal val _uiState = MutableStateFlow(GameUiState())

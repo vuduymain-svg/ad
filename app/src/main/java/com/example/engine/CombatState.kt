@@ -84,6 +84,44 @@ data class TahmFeastEventRecord(
 )
 
 @Immutable
+enum class CombatStrikeType {
+    CLASH_EXCHANGE,
+    UNBLOCKED_NEXUS,
+    OVERWHELM_NEXUS,
+    NON_COMBAT_STRIKE
+}
+
+@Immutable
+data class CombatStrikeEntry(
+    val strikeId: String,
+    val laneIndex: Int = 0,
+    val strikeType: CombatStrikeType,
+    val attackerId: String,
+    val attackerName: String,
+    val attackerIsPlayer: Boolean,
+    val targetId: String,
+    val targetName: String,
+    val attackerDamage: Int,
+    val blockerDamage: Int = 0,
+    val nexusOverflowDamage: Int = 0,
+    val impactDamage: Int = 0,
+    val isFirstStrike: Boolean = false,
+    val isDoubleAttack: Boolean = false,
+    val isOverwhelm: Boolean = false,
+    val isLifesteal: Boolean = false,
+    val attackerKilledTarget: Boolean = false,
+    val blockerKilledAttacker: Boolean = false,
+    val blockerHitBarrier: Boolean = false,
+    val attackerHitBarrier: Boolean = false
+)
+
+@Immutable
+data class CombatStrikeBatchRecord(
+    val batchId: String,
+    val strikes: List<CombatStrikeEntry> = emptyList()
+)
+
+@Immutable
 data class CombatState(
     val encounterNode: MapNode,
     val adventure: AdventureConfig,
@@ -232,6 +270,8 @@ data class CombatState(
     val pendingPredictChoice: PendingPredictChoice? = null,
     val pendingHandBuffChoice: PendingHandBuffChoice? = null,
     val lastTahmFeastEvent: TahmFeastEventRecord? = null,
+    val lastCombatStrikeBatch: CombatStrikeBatchRecord? = null,
+    val combatStrikeSeq: Int = 0,
     val xinZhaoChallengedTargets: Map<String, String> = emptyMap(),
     val xinZhaoSpearCreated: Boolean = false,
 

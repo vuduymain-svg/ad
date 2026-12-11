@@ -23,6 +23,11 @@ internal fun performNonCombatStrike(
     val dmg = overrideDamage ?: striker.strikePower
     if (dmg <= 0) return state
 
+    val targetBefore = (if (targetIsEnemy) state.enemyBoard else state.playerBoard)
+        .find { it.instanceId == targetId }
+    val targetName = targetBefore?.template?.name ?: ""
+    val targetHadBarrier = targetBefore?.hasBarrier == true
+
     val (afterHit, actualDealt) = damageUnitWithResult(
         state = state,
         unitId = targetId,
@@ -53,6 +58,30 @@ internal fun performNonCombatStrike(
     }
     if (!deferStrikeHook) {
         s = CombatResolutionEngine.onUnitStrike(s, strikerId, isPlayerStriker = strikerIsPlayer, hitNexus = false, logs = logs)
+    }
+    if (targetBefore != null) {
+        val nextSeq = s.combatStrikeSeq + 1
+        val entry = CombatStrikeEntry(
+            strikeId = "noncombat_${nextSeq}_${strikerId}_$targetId",
+            laneIndex = 0,
+            strikeType = CombatStrikeType.NON_COMBAT_STRIKE,
+            attackerId = strikerId,
+            attackerName = striker.template.name,
+            attackerIsPlayer = strikerIsPlayer,
+            targetId = targetId,
+            targetName = targetName,
+            attackerDamage = actualDealt,
+            isLifesteal = striker.keywords.contains(Keyword.LIFESTEAL),
+            attackerKilledTarget = !targetSurvived,
+            blockerHitBarrier = targetHadBarrier
+        )
+        s = s.copy(
+            combatStrikeSeq = nextSeq,
+            lastCombatStrikeBatch = CombatStrikeBatchRecord(
+                batchId = "strike_batch_$nextSeq",
+                strikes = listOf(entry)
+            )
+        )
     }
     return s
 }
@@ -229,6 +258,20 @@ internal fun damageUnit(
     rng: Random = Random.Default
 ): CombatState = damageUnitWithResult(state, unitId, isEnemy, damage, isSpell, fromAllyEffect, logs, rng).first
 
+internal fun isAttackingXinZhao6StarSpellImmune(
+    state: CombatState,
+    unit: UnitOnBoard
+): Boolean =
+    state.championId == "champ_xin_zhao" &&
+        state.starLevel >= 6 &&
+        unit.ownerIsPlayer &&
+        unit.template.id == "card_xin_zhao" &&
+        !unit.isSilenced &&
+        state.playerInitiatedCombat &&
+        (state.phase == CombatPhase.COMBAT_DECLARE_BLOCK_PHASE ||
+            state.phase == CombatPhase.COMBAT_RESOLUTION_PHASE) &&
+        state.attackingUnitIds.contains(unit.instanceId)
+
 internal fun damageUnitWithResult(
     state: CombatState,
     unitId: String,
@@ -247,6 +290,11 @@ internal fun damageUnitWithResult(
 
     if (!isEnemy && originalTarget.template.id == "card_guardian_follower" && !originalTarget.isSilenced && fromAllyEffect) {
         logs.add("${originalTarget.template.name} miễn nhiễm sát thương từ bài phép/Kỹ Năng đồng minh.")
+        return state to 0
+    }
+
+    if (isSpell && !fromAllyEffect && isAttackingXinZhao6StarSpellImmune(state, originalTarget)) {
+        logs.add("Bán Nguyệt Quét Ngang (Xin Zhao 6★): ${originalTarget.template.name} đang tấn công nên miễn nhiễm bài phép!")
         return state to 0
     }
 

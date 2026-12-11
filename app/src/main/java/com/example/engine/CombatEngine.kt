@@ -190,6 +190,9 @@ object CombatEngine {
     fun requiredPlayerTargetCount(card: CardTemplate): Int =
         SpellResolver.requiredPlayerTargetCount(card)
 
+    fun getValidSpellTargetIds(state: CombatState, card: HandCardInstance): Pair<Set<String>, Set<String>> =
+        SpellResolver.getValidSpellTargetIds(state, card)
+
     fun getValidSpellTargetIds(state: CombatState, card: CardTemplate): Pair<Set<String>, Set<String>> =
         SpellResolver.getValidSpellTargetIds(state, card)
 

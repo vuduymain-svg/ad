@@ -2967,6 +2967,19 @@ object CardCatalog {
             subtype = "YORDLE", rarity = Rarity.COMMON
         ),
         CardTemplate(
+            id = "card_nghe_nhan", name = "Nghệ Nhân", region = Region.IONIA, type = CardType.UNIT,
+            cost = 3, basePower = 3, baseHealth = 2, keywords = emptySet(),
+            description = "Triệu Hồi: Chọn 1 kẻ địch có Sức Mạnh thấp hơn ta và Thu Về tay địch.",
+            targeting = CardTargetingSpec(
+                targetType = TargetType.UNIT,
+                targetSide = TargetSide.ENEMY,
+                targetCount = 1,
+                allowFewerTargets = true,
+                scope = EffectScope.SINGLE_TARGET
+            ),
+            rarity = Rarity.RARE
+        ),
+        CardTemplate(
             id = "card_dau_hieu_xuan_sang", name = "Dấu Hiệu Xuân Sang", region = Region.IONIA, type = CardType.UNIT,
             cost = 2, basePower = 2, baseHealth = 2, keywords = setOf(Keyword.SUPPORT),
             supportKeyword = Keyword.LIFESTEAL,
@@ -3570,7 +3583,7 @@ object CardCatalog {
                 DeckCardEntry("card_quy_du_bong_toi", 2),
                 DeckCardEntry("card_dau_hieu_xuan_sang", 2),
                 DeckCardEntry("card_hau_dai_vien", 2),
-                DeckCardEntry("card_linh_canh_greenglade", 2),
+                DeckCardEntry("card_nghe_nhan", 2),
                 DeckCardEntry("card_dau_an_tu_than", 2),
                 DeckCardEntry("card_ren_hac_dao", 2),
                 DeckCardEntry("card_binh_minh_va_hoang_hon", 2)
@@ -3703,7 +3716,7 @@ object CardCatalog {
                 StarPowerSpec(
                     starLevel = 6,
                     title = "Bán Nguyệt Quét Ngang",
-                    description = "Khi Xin Zhao tấn công, quét tất cả kẻ địch làm Choáng chúng, chỉ để lại 1 kẻ địch đang chặn hoặc được ta thách đấu (có thể vô hiệu hóa Choáng bằng Khiên Phép).",
+                    description = "Khi Xin Zhao tấn công, hắn miễn nhiễm với tất cả bài phép; đồng thời quét tất cả kẻ địch làm Choáng chúng, chỉ để lại 1 kẻ địch đang chặn hoặc được ta thách đấu (có thể vô hiệu hóa Choáng bằng Khiên Phép).",
                     fragmentCost = 100,
                     novaCrystalCost = 1,
                     rarity = Rarity.LEGENDARY
@@ -3764,6 +3777,17 @@ object CardCatalog {
         "card_quan_doan_thiet_giap" to listOf("item_thu_thap_cai_ac")
     )
 
+    private val zedLevel20DeckItems: Map<String, List<String>> = mapOf(
+        "card_ao_ma" to listOf("item_elixir_of_skill"),
+        "card_quy_du_bong_toi" to listOf("item_common_coralcrush_gauntlets"),
+        "card_dau_hieu_xuan_sang" to listOf("item_common_locket_iron_solari"),
+        "card_hau_dai_vien" to listOf("item_shadow_totem_rare"),
+        "card_nghe_nhan" to listOf("item_phage"),
+        "card_dau_an_tu_than" to listOf("item_mana_potion_cost"),
+        "card_ren_hac_dao" to listOf("item_common_serrated_dirk", "item_studded_leather"),
+        "card_binh_minh_va_hoang_hon" to listOf("item_tear_of_the_goddess")
+    )
+
     fun applyLevelDeckItems(
         championId: String,
         baseDeck: List<DeckCardEntry>,
@@ -3796,7 +3820,11 @@ object CardCatalog {
             }
         }
         if (championId == "champ_zed") {
-            return baseDeck
+            if (championLevel < 20) return baseDeck
+            return baseDeck.map { entry ->
+                val zedItems = zedLevel20DeckItems[entry.cardId].orEmpty()
+                if (zedItems.isEmpty()) entry else entry.copy(attachedItemIds = entry.attachedItemIds + zedItems)
+            }
         }
         return baseDeck.mapIndexed { idx, entry ->
             val bonusItems = mutableListOf<String>()

@@ -737,14 +737,26 @@ internal object CombatResolutionEngine {
             return unit.strikePower + aura
         }
 
+        val recordedStrikes = mutableListOf<CombatStrikeEntry>()
+        val targetNexusId = if (playerIsAttacking) "ENEMY_NEXUS" else "PLAYER_NEXUS"
+        val targetNexusName = if (playerIsAttacking) s.encounterNode.enemyName else "Nhà Chính"
+
+        data class StrikePairOutcome(
+            val state: CombatState,
+            val hitNexus: Boolean,
+            val dealtToBlocker: Int,
+            val nexusOverflow: Int,
+            val impactDmg: Int
+        )
+
         fun applyOverwhelmOrStandardStrike(
             currState: CombatState,
             attacker: UnitOnBoard,
             defender: UnitOnBoard,
             strikeDmg: Int
-        ): Pair<CombatState, Boolean> {
+        ): StrikePairOutcome {
             var st = currState
-            if (strikeDmg <= 0) return st to false
+            if (strikeDmg <= 0) return StrikePairOutcome(st, false, 0, 0, 0)
 
             val defHadBarrier = defender.hasBarrier
             val defHasTough = defender.keywords.contains(Keyword.TOUGH)
@@ -770,6 +782,7 @@ internal object CombatResolutionEngine {
                 strikeDmg
             }
 
+            val nexusHpBefore = if (playerIsAttacking) st.enemyNexusHp else st.playerNexusHp
             val (afterHit, actualDealtToBlocker) = damageUnitWithResult(
                 state = st,
                 unitId = defender.instanceId,
@@ -781,6 +794,10 @@ internal object CombatResolutionEngine {
                 rng = activeRng
             )
             st = afterHit
+            val directOverflowFromHelper = maxOf(
+                0,
+                nexusHpBefore - (if (playerIsAttacking) st.enemyNexusHp else st.playerNexusHp)
+            )
 
             if (nexusOverflow > 0) {
                 st = if (playerIsAttacking) {
@@ -804,7 +821,9 @@ internal object CombatResolutionEngine {
                 st = triggerXinZhao4StarIfEligible(st, attacker.instanceId, totalDealt, logs, activeRng)
             }
 
+            var impactDealt = 0
             if (attacker.impactStacks > 0) {
+                impactDealt = attacker.impactStacks
                 st = if (playerIsAttacking) {
                     dealDamageToEnemyNexus(st, attacker.impactStacks, logs)
                 } else {
@@ -813,10 +832,17 @@ internal object CombatResolutionEngine {
                 logs.add("${attacker.template.name} Khí Lực gây ${attacker.impactStacks} sát thương Nhà Chính!")
             }
 
-            return st to (nexusOverflow > 0)
+            val combinedOverflow = nexusOverflow + directOverflowFromHelper
+            return StrikePairOutcome(
+                state = st,
+                hitNexus = combinedOverflow > 0,
+                dealtToBlocker = actualDealtToBlocker,
+                nexusOverflow = combinedOverflow,
+                impactDmg = impactDealt
+            )
         }
 
-        for (atkId in attackers) {
+        for ((laneIdx, atkId) in attackers.withIndex()) {
             val atk = (if (playerIsAttacking) s.playerBoard else s.enemyBoard).find { it.instanceId == atkId } ?: continue
             if (atk.isStunned && !s.isFreeAttack) continue
             val blkId = s.blockPairings[atkId]
@@ -827,6 +853,7 @@ internal object CombatResolutionEngine {
             val initialAtkDmg = strikePowerOf(s, atk, playerIsAttacking)
             var attackerStruck = false
             var blockerStruck = false
+            val preLaneStrikeSeq = s.combatStrikeSeq
 
             if (!wasBlocked && activeBlk == null) {
                 // Unblocked strike directly to Nexus
@@ -834,6 +861,7 @@ internal object CombatResolutionEngine {
                     attackerStruck = true
                     val strikes = if (atk.keywords.contains(Keyword.DOUBLE_ATTACK)) 2 else 1
                     var totalNexusDmg = 0
+                    var totalImpactDmg = 0
                     repeat(strikes) {
                         val liveAtk = (if (playerIsAttacking) s.playerBoard else s.enemyBoard).find { it.instanceId == atkId }
                             ?: return@repeat
@@ -849,6 +877,7 @@ internal object CombatResolutionEngine {
                                 s = applyLifesteal(s, forPlayer = playerIsAttacking, dmg = dmg)
                             }
                             if (liveAtk.impactStacks > 0) {
+                                totalImpactDmg += liveAtk.impactStacks
                                 s = if (playerIsAttacking) {
                                     dealDamageToEnemyNexus(s, liveAtk.impactStacks, logs)
                                 } else {
@@ -863,6 +892,23 @@ internal object CombatResolutionEngine {
                         }
                     }
                     logs.add("${atk.template.name} đánh thẳng Nhà Chính gây $totalNexusDmg sát thương!")
+                    if (totalNexusDmg > 0 || totalImpactDmg > 0) {
+                        recordedStrikes += CombatStrikeEntry(
+                            strikeId = "lane_${laneIdx}_${atk.instanceId}_nexus",
+                            laneIndex = laneIdx,
+                            strikeType = CombatStrikeType.UNBLOCKED_NEXUS,
+                            attackerId = atk.instanceId,
+                            attackerName = atk.template.name,
+                            attackerIsPlayer = playerIsAttacking,
+                            targetId = targetNexusId,
+                            targetName = targetNexusName,
+                            attackerDamage = totalNexusDmg,
+                            impactDamage = totalImpactDmg,
+                            isDoubleAttack = strikes == 2,
+                            isOverwhelm = atk.keywords.contains(Keyword.OVERWHELM),
+                            isLifesteal = atk.keywords.contains(Keyword.LIFESTEAL)
+                        )
+                    }
                 }
             } else if (activeBlk == null) {
                 // Phantom / Ghost block: blocker died, recalled, obliterated, captured, or stunned after block confirmation
@@ -871,6 +917,7 @@ internal object CombatResolutionEngine {
                         attackerStruck = true
                         val strikes = if (atk.keywords.contains(Keyword.DOUBLE_ATTACK)) 2 else 1
                         var totalNexusDmg = 0
+                        var totalImpactDmg = 0
                         repeat(strikes) {
                             val liveAtk = (if (playerIsAttacking) s.playerBoard else s.enemyBoard).find { it.instanceId == atkId }
                                 ?: return@repeat
@@ -886,6 +933,7 @@ internal object CombatResolutionEngine {
                                     s = applyLifesteal(s, forPlayer = playerIsAttacking, dmg = dmg)
                                 }
                                 if (liveAtk.impactStacks > 0) {
+                                    totalImpactDmg += liveAtk.impactStacks
                                     s = if (playerIsAttacking) {
                                         dealDamageToEnemyNexus(s, liveAtk.impactStacks, logs)
                                     } else {
@@ -900,6 +948,23 @@ internal object CombatResolutionEngine {
                             }
                         }
                         logs.add("${atk.template.name} (Áp Đảo) xuyên thẳng Nhà Chính gây $totalNexusDmg sát thương!")
+                        if (totalNexusDmg > 0 || totalImpactDmg > 0) {
+                            recordedStrikes += CombatStrikeEntry(
+                                strikeId = "lane_${laneIdx}_${atk.instanceId}_overwhelm_nexus",
+                                laneIndex = laneIdx,
+                                strikeType = CombatStrikeType.OVERWHELM_NEXUS,
+                                attackerId = atk.instanceId,
+                                attackerName = atk.template.name,
+                                attackerIsPlayer = playerIsAttacking,
+                                targetId = targetNexusId,
+                                targetName = targetNexusName,
+                                attackerDamage = totalNexusDmg,
+                                impactDamage = totalImpactDmg,
+                                isDoubleAttack = strikes == 2,
+                                isOverwhelm = true,
+                                isLifesteal = atk.keywords.contains(Keyword.LIFESTEAL)
+                            )
+                        }
                     }
                 } else {
                     logs.add("${atk.template.name} đã bị chặn trước đó nên không đánh Nhà Chính.")
@@ -908,13 +973,22 @@ internal object CombatResolutionEngine {
                 // Combat between Attacker and active Blocker
                 val hasFirstStrike = atk.keywords.contains(Keyword.QUICK_ATTACK) || atk.keywords.contains(Keyword.DOUBLE_ATTACK)
                 val strikesCount = if (atk.keywords.contains(Keyword.DOUBLE_ATTACK)) 2 else 1
+                var laneAtkDealt = 0
+                var laneBlkDealt = 0
+                var laneNexusOverflow = 0
+                var laneImpactDmg = 0
+                val blkHadBarrier = activeBlk.hasBarrier
+                val atkHadBarrier = atk.hasBarrier
 
                 if (hasFirstStrike) {
                     if (initialAtkDmg > 0) {
                         attackerStruck = true
-                        val (afterFirst, hitNexus1) = applyOverwhelmOrStandardStrike(s, atk, activeBlk, initialAtkDmg)
-                        s = afterFirst
-                        s = onUnitStrike(s, atk.instanceId, isPlayerStriker = playerIsAttacking, hitNexus = hitNexus1, logs = logs)
+                        val outcome1 = applyOverwhelmOrStandardStrike(s, atk, activeBlk, initialAtkDmg)
+                        s = outcome1.state
+                        laneAtkDealt += outcome1.dealtToBlocker
+                        laneNexusOverflow += outcome1.nexusOverflow
+                        laneImpactDmg += outcome1.impactDmg
+                        s = onUnitStrike(s, atk.instanceId, isPlayerStriker = playerIsAttacking, hitNexus = outcome1.hitNexus, logs = logs)
                     }
 
                     val survivingBlk = (if (playerIsAttacking) s.enemyBoard else s.playerBoard)
@@ -933,9 +1007,12 @@ internal object CombatResolutionEngine {
                             if (secondAtkDmg > 0) {
                                 attackerStruck = true
                                 strike2Executed = true
-                                val (afterStrike2, h2) = applyOverwhelmOrStandardStrike(s, survivingAtkAfter1, survivingBlk, secondAtkDmg)
-                                s = afterStrike2
-                                hitNexus2 = h2
+                                val outcome2 = applyOverwhelmOrStandardStrike(s, survivingAtkAfter1, survivingBlk, secondAtkDmg)
+                                s = outcome2.state
+                                laneAtkDealt += outcome2.dealtToBlocker
+                                laneNexusOverflow += outcome2.nexusOverflow
+                                laneImpactDmg += outcome2.impactDmg
+                                hitNexus2 = outcome2.hitNexus
                             }
                         }
 
@@ -952,6 +1029,7 @@ internal object CombatResolutionEngine {
                                 rng = activeRng
                             )
                             s = afterBlkHit
+                            laneBlkDealt += actualBlkDealt
                             if (survivingBlk.keywords.contains(Keyword.LIFESTEAL) && actualBlkDealt > 0) {
                                 s = applyLifesteal(s, forPlayer = !playerIsAttacking, dmg = actualBlkDealt)
                             }
@@ -975,6 +1053,7 @@ internal object CombatResolutionEngine {
                         // Blocker died on Strike 1 -> Strike 2 only hits Nexus if Attacker has Overwhelm
                         val secondAtkDmg = strikePowerOf(s, survivingAtkAfter1, playerIsAttacking)
                         if (secondAtkDmg > 0 && survivingAtkAfter1.keywords.contains(Keyword.OVERWHELM)) {
+                            laneNexusOverflow += secondAtkDmg
                             if (playerIsAttacking) {
                                 s = dealDamageToEnemyNexus(s, secondAtkDmg, logs)
                             } else {
@@ -984,6 +1063,7 @@ internal object CombatResolutionEngine {
                                 s = applyLifesteal(s, forPlayer = playerIsAttacking, dmg = secondAtkDmg)
                             }
                             if (survivingAtkAfter1.impactStacks > 0) {
+                                laneImpactDmg += survivingAtkAfter1.impactStacks
                                 s = if (playerIsAttacking) {
                                     dealDamageToEnemyNexus(s, survivingAtkAfter1.impactStacks, logs)
                                 } else {
@@ -1001,9 +1081,12 @@ internal object CombatResolutionEngine {
 
                     if (atkDmg > 0) {
                         attackerStruck = true
-                        val (afterAtk, h) = applyOverwhelmOrStandardStrike(s, atk, activeBlk, atkDmg)
-                        s = afterAtk
-                        atkHitNexus = h
+                        val outcome = applyOverwhelmOrStandardStrike(s, atk, activeBlk, atkDmg)
+                        s = outcome.state
+                        laneAtkDealt += outcome.dealtToBlocker
+                        laneNexusOverflow += outcome.nexusOverflow
+                        laneImpactDmg += outcome.impactDmg
+                        atkHitNexus = outcome.hitNexus
                     }
                     if (blkDmg > 0) {
                         blockerStruck = true
@@ -1018,6 +1101,7 @@ internal object CombatResolutionEngine {
                             rng = activeRng
                         )
                         s = afterBlkHit
+                        laneBlkDealt += actualBlkDealt
                         if (activeBlk.keywords.contains(Keyword.LIFESTEAL) && actualBlkDealt > 0) {
                             s = applyLifesteal(s, forPlayer = !playerIsAttacking, dmg = actualBlkDealt)
                         }
@@ -1037,6 +1121,39 @@ internal object CombatResolutionEngine {
                         s = onUnitStrike(s, activeBlk.instanceId, isPlayerStriker = !playerIsAttacking, hitNexus = false, logs = logs)
                     }
                 }
+
+                val blockerStillAlive = (if (playerIsAttacking) s.enemyBoard else s.playerBoard)
+                    .any { it.instanceId == activeBlk.instanceId }
+                val attackerStillAlive = (if (playerIsAttacking) s.playerBoard else s.enemyBoard)
+                    .any { it.instanceId == atk.instanceId }
+                if (attackerStruck || blockerStruck) {
+                    recordedStrikes += CombatStrikeEntry(
+                        strikeId = "lane_${laneIdx}_${atk.instanceId}_${activeBlk.instanceId}",
+                        laneIndex = laneIdx,
+                        strikeType = CombatStrikeType.CLASH_EXCHANGE,
+                        attackerId = atk.instanceId,
+                        attackerName = atk.template.name,
+                        attackerIsPlayer = playerIsAttacking,
+                        targetId = activeBlk.instanceId,
+                        targetName = activeBlk.template.name,
+                        attackerDamage = laneAtkDealt,
+                        blockerDamage = laneBlkDealt,
+                        nexusOverflowDamage = laneNexusOverflow,
+                        impactDamage = laneImpactDmg,
+                        isFirstStrike = hasFirstStrike,
+                        isDoubleAttack = strikesCount == 2,
+                        isOverwhelm = atk.keywords.contains(Keyword.OVERWHELM),
+                        isLifesteal = atk.keywords.contains(Keyword.LIFESTEAL),
+                        attackerKilledTarget = attackerStruck && !blockerStillAlive,
+                        blockerKilledAttacker = blockerStruck && !attackerStillAlive,
+                        blockerHitBarrier = blkHadBarrier && attackerStruck,
+                        attackerHitBarrier = atkHadBarrier && blockerStruck
+                    )
+                }
+            }
+
+            if (s.combatStrikeSeq > preLaneStrikeSeq) {
+                recordedStrikes += s.lastCombatStrikeBatch?.strikes.orEmpty()
             }
 
             // Sức Mạnh Địch: Phân Thân Bóng Tối (Zed Trùm Phụ)
@@ -1066,6 +1183,17 @@ internal object CombatResolutionEngine {
                 }
             }
             if (s.phase == CombatPhase.GAME_OVER) break
+        }
+
+        if (recordedStrikes.isNotEmpty()) {
+            val nextSeq = s.combatStrikeSeq + 1
+            s = s.copy(
+                combatStrikeSeq = nextSeq,
+                lastCombatStrikeBatch = CombatStrikeBatchRecord(
+                    batchId = "strike_batch_$nextSeq",
+                    strikes = recordedStrikes
+                )
+            )
         }
 
         // Garen 1★/3★ strike scaling

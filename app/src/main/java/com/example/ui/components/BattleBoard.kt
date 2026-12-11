@@ -779,18 +779,33 @@ private fun SeamlessIceBattlefieldZone(
 
                             // CENTER CLASH CONNECTOR across the golden centerline
                             Box(
-                                modifier = Modifier.size(width = 8.dp, height = connectorHeight),
+                                modifier = Modifier.size(width = 14.dp, height = connectorHeight),
                                 contentAlignment = Alignment.Center
                             ) {
                                 if (showClashLine) {
+                                    val clashColor = if (aiBlocker != null) CrimsonNexus else ArcaneCyan
                                     Canvas(modifier = Modifier.fillMaxSize()) {
                                         if (size.width <= 1f || size.height <= 1f) return@Canvas
+                                        val midX = size.width / 2f
+                                        val midY = size.height / 2f
                                         drawLine(
-                                            color = if (aiBlocker != null) CrimsonNexus else ArcaneCyan,
-                                            start = Offset(size.width / 2f, size.height),
-                                            end = Offset(size.width / 2f, 0f),
-                                            strokeWidth = 3.5f,
+                                            color = clashColor.copy(alpha = 0.35f),
+                                            start = Offset(midX, size.height),
+                                            end = Offset(midX, 0f),
+                                            strokeWidth = 7f,
                                             cap = StrokeCap.Round
+                                        )
+                                        drawLine(
+                                            color = clashColor,
+                                            start = Offset(midX, size.height),
+                                            end = Offset(midX, 0f),
+                                            strokeWidth = 3.6f,
+                                            cap = StrokeCap.Round
+                                        )
+                                        drawCircle(
+                                            color = HextechGoldBright,
+                                            radius = 2.6.dp.toPx(),
+                                            center = Offset(midX, midY)
                                         )
                                     }
                                 }
@@ -990,19 +1005,36 @@ private fun SeamlessIceBattlefieldZone(
                             }
 
                             // Clash Connector
-                            Canvas(modifier = Modifier.size(width = 8.dp, height = connectorHeight)) {
+                            Canvas(modifier = Modifier.size(width = 14.dp, height = connectorHeight)) {
                                 if (size.width <= 1f || size.height <= 1f) return@Canvas
+                                val midX = size.width / 2f
+                                val midY = size.height / 2f
+                                val lineColor = when {
+                                    blocker != null -> EmeraldHeal
+                                    isGhostBlocked -> ArcaneCyan
+                                    else -> CrimsonNexus.copy(alpha = 0.85f)
+                                }
                                 drawLine(
-                                    color = when {
-                                        blocker != null -> EmeraldHeal
-                                        isGhostBlocked -> ArcaneCyan
-                                        else -> CrimsonNexus.copy(alpha = 0.8f)
-                                    },
-                                    start = Offset(size.width / 2f, 0f),
-                                    end = Offset(size.width / 2f, size.height),
-                                    strokeWidth = if (blocker != null || isGhostBlocked) 4f else 2.5f,
+                                    color = lineColor.copy(alpha = 0.32f),
+                                    start = Offset(midX, 0f),
+                                    end = Offset(midX, size.height),
+                                    strokeWidth = if (blocker != null || isGhostBlocked) 7.5f else 5.5f,
                                     cap = StrokeCap.Round
                                 )
+                                drawLine(
+                                    color = lineColor,
+                                    start = Offset(midX, 0f),
+                                    end = Offset(midX, size.height),
+                                    strokeWidth = if (blocker != null || isGhostBlocked) 4f else 2.6f,
+                                    cap = StrokeCap.Round
+                                )
+                                if (blocker != null || isGhostBlocked) {
+                                    drawCircle(
+                                        color = HextechGoldBright,
+                                        radius = 2.6.dp.toPx(),
+                                        center = Offset(midX, midY)
+                                    )
+                                }
                             }
 
                             // LOWER HALF (below centerline): Bottom Player Blocker, Ghost-Block Indicator, or Blocker Target Slot
@@ -1223,7 +1255,7 @@ private fun FloatingSpellStackLane(
         initialValue = 0f,
         targetValue = 360f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2600, easing = LinearEasing),
+            animation = tween(durationMillis = 2900, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "stack_orbit_angle"
@@ -1232,7 +1264,7 @@ private fun FloatingSpellStackLane(
         initialValue = 0.96f,
         targetValue = 1.04f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 900),
+            animation = tween(durationMillis = 1000),
             repeatMode = RepeatMode.Reverse
         ),
         label = "stack_pulse_scale"

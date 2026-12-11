@@ -93,6 +93,7 @@ import androidx.compose.ui.zIndex
 import com.example.engine.CombatEngine
 import com.example.engine.CombatPhase
 import com.example.engine.CombatState
+import com.example.engine.CombatStrikeType
 import com.example.engine.OracleEyeSimulator
 import com.example.engine.PriorityHolder
 import com.example.engine.SpellStackEntry
@@ -113,6 +114,8 @@ import com.example.ui.components.BattleBoardDropHighlight
 import com.example.ui.components.CardDrawAnimEvent
 import com.example.ui.components.CardDrawAnimationOverlay
 import com.example.ui.components.CenterlineScrollButton
+import com.example.ui.components.CombatStrikeEffectOverlay
+import com.example.ui.components.CombatStrikeVfxEvent
 import com.example.ui.components.EnemyDrawAnimEvent
 import com.example.ui.components.FilmGrainOverlay
 import com.example.ui.components.FreljordBattlefieldBackground
@@ -225,13 +228,13 @@ fun CombatScreen(
 
     LaunchedEffect(activeEmote) {
         if (activeEmote != null) {
-            kotlinx.coroutines.delay(1800)
+            kotlinx.coroutines.delay(2000)
             activeEmote = null
         }
     }
     LaunchedEffect(dragWarningText) {
         if (dragWarningText != null) {
-            kotlinx.coroutines.delay(1400)
+            kotlinx.coroutines.delay(1550)
             dragWarningText = null
         }
     }
@@ -240,7 +243,7 @@ fun CombatScreen(
             val stayMs = if (activeLevelUpBanner?.template?.id == "card_tahm_kench" &&
                 activeTahmLevelUpSummary != null &&
                 (activeTahmLevelUpSummary!!.obliteratedEnemies.isNotEmpty() || activeTahmLevelUpSummary!!.releasedAllies.isNotEmpty())
-            ) 2900L else 2100L
+            ) 3200L else 2350L
             kotlinx.coroutines.delay(stayMs)
             activeLevelUpBanner = null
             activeTahmLevelUpSummary = null
@@ -343,7 +346,7 @@ fun CombatScreen(
         if (combat.playerNexusHp < prevPlayerHp) {
             playerNexusDelta = prevPlayerHp - combat.playerNexusHp
             prevPlayerHp = combat.playerNexusHp
-            kotlinx.coroutines.delay(650)
+            kotlinx.coroutines.delay(760)
             playerNexusDelta = 0
         } else {
             prevPlayerHp = combat.playerNexusHp
@@ -356,7 +359,7 @@ fun CombatScreen(
         if (combat.enemyNexusHp < prevEnemyHp) {
             enemyNexusDelta = prevEnemyHp - combat.enemyNexusHp
             prevEnemyHp = combat.enemyNexusHp
-            kotlinx.coroutines.delay(650)
+            kotlinx.coroutines.delay(760)
             enemyNexusDelta = 0
         } else {
             prevEnemyHp = combat.enemyNexusHp
@@ -393,7 +396,7 @@ fun CombatScreen(
                 } else null
                 roundAnimSeq++
                 refillProgress.snapTo(0.08f)
-                refillProgress.animateTo(1f, tween(durationMillis = 360))
+                refillProgress.animateTo(1f, tween(durationMillis = 400))
             }
             combat.round == prevManaRound && (combat.playerMana < prevPlayerMana || combat.playerSpellMana < prevPlayerSpellMana) -> {
                 spentRegularIndices = if (combat.playerMana < prevPlayerMana) {
@@ -406,7 +409,7 @@ fun CombatScreen(
             }
             combat.round == prevManaRound && combat.playerMana > prevPlayerMana -> {
                 refillProgress.snapTo(0.45f)
-                refillProgress.animateTo(1f, tween(durationMillis = 240))
+                refillProgress.animateTo(1f, tween(durationMillis = 270))
             }
         }
         prevManaRound = combat.round
@@ -417,7 +420,7 @@ fun CombatScreen(
     LaunchedEffect(spendAnimSeq) {
         if (spendAnimSeq > 0) {
             spendPulseProgress.snapTo(1f)
-            spendPulseProgress.animateTo(0f, tween(durationMillis = 320))
+            spendPulseProgress.animateTo(0f, tween(durationMillis = 360))
             spentRegularIndices = IntRange.EMPTY
             spentSpellIndices = IntRange.EMPTY
         }
@@ -425,7 +428,7 @@ fun CombatScreen(
 
     LaunchedEffect(roundAnimSeq) {
         if (roundAnimSeq > 0 && conversionVisual != null) {
-            kotlinx.coroutines.delay(950)
+            kotlinx.coroutines.delay(1060)
             conversionVisual = null
         }
     }
@@ -464,8 +467,12 @@ fun CombatScreen(
     val upwardPlayThresholdPx = with(density) { 52.dp.toPx() }
     val magneticLanePadPx = with(density) { 56.dp.toPx() }
 
-    // Spell & Skill VFX event queue + snapshots
+    // Spell & Skill VFX + Combat Strike VFX event queues & snapshots
     val activeSpellVfx = remember { mutableStateListOf<SpellSkillVfxEvent>() }
+    val activeCombatStrikes = remember { mutableStateListOf<CombatStrikeVfxEvent>() }
+    var lastHandledStrikeBatchId by remember { mutableStateOf<String?>(null) }
+    val lastKnownUnitNorms = remember { mutableStateMapOf<String, Offset>() }
+    val lastCombatUnitCenterNorms = remember { mutableStateMapOf<String, Offset>() }
     var vfxSeq by remember { mutableIntStateOf(0) }
     var lastPlayerTargetHint by remember { mutableStateOf<Pair<String, String?>?>(null) }
     var vfxTrackingInitialized by remember { mutableStateOf(false) }
@@ -504,7 +511,7 @@ fun CombatScreen(
                         } else 0,
                         spellSpeedOverride = combat.effectiveSpellSpeed(handCard.template),
                         fromDeck = !handCard.isCreated,
-                        delayMs = idx * 85L,
+                        delayMs = idx * 95L,
                         isOpeningHand = true
                     )
                 }
@@ -529,7 +536,7 @@ fun CombatScreen(
                     } else 0,
                     spellSpeedOverride = combat.effectiveSpellSpeed(handCard.template),
                     fromDeck = fromDeck,
-                    delayMs = idx * 120L,
+                    delayMs = idx * 135L,
                     isOpeningHand = false
                 )
             }
@@ -544,7 +551,7 @@ fun CombatScreen(
                 drawAnimSeq++
                 activeEnemyDraws += EnemyDrawAnimEvent(
                     id = "enemy_draw_${drawAnimSeq}_$idx",
-                    delayMs = idx * 110L
+                    delayMs = idx * 125L
                 )
             }
             while (activeEnemyDraws.size > 5) {
@@ -616,20 +623,80 @@ fun CombatScreen(
         }
     }
 
+    fun resolveSpellResultLabel(card: CardTemplate, sourceIsPlayer: Boolean): String? = when (card.effectType) {
+        CardEffectType.DEAL_DAMAGE_ANY,
+        CardEffectType.FINAL_SPARK_DAMAGE,
+        CardEffectType.DEAL_DAMAGE_NEXUS,
+        CardEffectType.DEAL_DAMAGE_UNIT_AND_NEXUS,
+        CardEffectType.ICE_SHARD_DAMAGE,
+        CardEffectType.CANNON_BARRAGE_SKILL,
+        CardEffectType.GLACIAL_STORM_SKILL,
+        CardEffectType.WINGS_OF_CRYOPHOENIX,
+        CardEffectType.VLADIMIR_CRIMSON_PACT,
+        CardEffectType.QUAN_DOAN_THIET_GIAP_SKILL,
+        CardEffectType.THUONG_VU_HUYET_SAC,
+        CardEffectType.THUY_TRIEU_MAU,
+        CardEffectType.VLADIMIR_CHAMPION_SPELL,
+        CardEffectType.XIN_ZHAO_SPELL_STAGE_1,
+        CardEffectType.XIN_ZHAO_SPELL_STAGE_2,
+        CardEffectType.XIN_ZHAO_SKILL_4STAR -> {
+            val dmg = CombatEngine.calculateFinalDamage(
+                baseDamage = maxOf(1, card.effectValue),
+                card = card,
+                state = combat,
+                sourceIsPlayer = sourceIsPlayer
+            )
+            "-$dmg"
+        }
+        CardEffectType.DRAIN -> "HÚT ${maxOf(1, card.effectValue)}"
+        CardEffectType.FROSTBITE_TARGET,
+        CardEffectType.FROSTBITE_TWO,
+        CardEffectType.SUCCUMB_TO_THE_COLD,
+        CardEffectType.BURIED_IN_ICE,
+        CardEffectType.ENTOMB_UNIT,
+        CardEffectType.ANIVIA_CHAMPION_SPELL -> "ĐÓNG BĂNG"
+        CardEffectType.STUN_TARGET,
+        CardEffectType.XIN_ZHAO_SPELL_STAGE_3 -> "CHOÁNG"
+        CardEffectType.RECALL_OR_STUN -> "THU VỀ"
+        CardEffectType.DEATH_MARK_TRANSFER -> "TỬ ẤN"
+        CardEffectType.DAWN_AND_DUSK -> "NHÂN BẢN"
+        CardEffectType.GIVE_BARRIER_AND_DRAW,
+        CardEffectType.LUX_CHAMPION_SPELL -> "KHIÊN PHÉP"
+        CardEffectType.FOR_DEMACIA_BUFF -> "+3|+3"
+        CardEffectType.RALLY,
+        CardEffectType.RALLY_AND_SHIELD -> "TẤN CÔNG MỚI"
+        CardEffectType.SINGLE_COMBAT_STRIKE -> "ĐẤU TAY ĐÔI"
+        else -> when (card.id) {
+            "card_nghe_nhan" -> "THU VỀ"
+            "card_tiana_crownguard" -> "TẤN CÔNG MỚI"
+            "card_icevale_archer" -> "ĐÓNG BĂNG"
+            "card_flame_eyed_caprine", "card_crystal_stormbird" -> "-${maxOf(1, card.effectValue)}"
+            else -> null
+        }
+    }
+
     LaunchedEffect(
         combat.spellStack,
         combat.playerGraveyard.size,
         combat.enemyGraveyard.size,
         combat.playerBoard,
         combat.enemyBoard,
-        combat.attackingUnitIds
+        combat.attackingUnitIds,
+        combat.lastCombatStrikeBatch
     ) {
         val currentPlayerIds = combat.playerBoard.map { it.instanceId }.toSet()
         val currentEnemyIds = combat.enemyBoard.map { it.instanceId }.toSet()
 
         if (!vfxTrackingInitialized) {
-            combat.playerBoard.forEach { knownUnitNames[it.instanceId] = it.template.name }
-            combat.enemyBoard.forEach { knownUnitNames[it.instanceId] = it.template.name }
+            combat.playerBoard.forEach {
+                knownUnitNames[it.instanceId] = it.template.name
+                resolveSingleTargetNorm(it.instanceId)?.let { norm -> lastKnownUnitNorms[it.instanceId] = norm }
+            }
+            combat.enemyBoard.forEach {
+                knownUnitNames[it.instanceId] = it.template.name
+                resolveSingleTargetNorm(it.instanceId)?.let { norm -> lastKnownUnitNorms[it.instanceId] = norm }
+            }
+            lastHandledStrikeBatchId = combat.lastCombatStrikeBatch?.batchId
             prevSpellStackSnapshot = combat.spellStack
             prevPlayerGraveyardSize = combat.playerGraveyard.size
             prevEnemyGraveyardSize = combat.enemyGraveyard.size
@@ -640,6 +707,45 @@ fun CombatScreen(
             prevEnemyBoardSnapshot = combat.enemyBoard
             vfxTrackingInitialized = true
             return@LaunchedEffect
+        }
+
+        val strikeBatch = combat.lastCombatStrikeBatch
+        if (strikeBatch != null && strikeBatch.batchId != lastHandledStrikeBatchId) {
+            lastHandledStrikeBatchId = strikeBatch.batchId
+            strikeBatch.strikes.forEach { strike ->
+                val isCombatStrike = strike.strikeType != CombatStrikeType.NON_COMBAT_STRIKE
+                val atkNorm = (if (isCombatStrike) lastCombatUnitCenterNorms[strike.attackerId] else null)
+                    ?: resolveSingleTargetNorm(strike.attackerId)
+                    ?: lastKnownUnitNorms[strike.attackerId]
+                    ?: Offset(0.50f, if (strike.attackerIsPlayer) 0.62f else 0.36f)
+                val tgtNorm = when (strike.targetId) {
+                    "ENEMY_NEXUS", "PLAYER_NEXUS" -> resolveSingleTargetNorm(strike.targetId)
+                        ?: Offset(0.14f, if (strike.attackerIsPlayer) 0.22f else 0.78f)
+                    else -> (if (isCombatStrike) lastCombatUnitCenterNorms[strike.targetId] else null)
+                        ?: resolveSingleTargetNorm(strike.targetId)
+                        ?: lastKnownUnitNorms[strike.targetId]
+                        ?: Offset(0.50f, if (strike.attackerIsPlayer) 0.36f else 0.62f)
+                }
+                val nexusNorm = resolveSingleTargetNorm(
+                    if (strike.attackerIsPlayer) "ENEMY_NEXUS" else "PLAYER_NEXUS"
+                ) ?: Offset(0.14f, if (strike.attackerIsPlayer) 0.22f else 0.78f)
+                vfxSeq++
+                activeCombatStrikes += CombatStrikeVfxEvent(
+                    id = "strike_${vfxSeq}_${strike.strikeId}",
+                    entry = strike,
+                    attackerNorm = atkNorm,
+                    targetNorm = tgtNorm,
+                    enemyNexusNorm = nexusNorm
+                )
+            }
+            while (activeCombatStrikes.size > 12) {
+                activeCombatStrikes.removeAt(0)
+            }
+            if (combat.attackingUnitIds.isEmpty()) {
+                lastCombatUnitCenterNorms.clear()
+            }
+        } else if (combat.attackingUnitIds.isEmpty() && lastCombatUnitCenterNorms.isNotEmpty()) {
+            lastCombatUnitCenterNorms.clear()
         }
 
         val currentStackIds = combat.spellStack.map { it.id }.toSet()
@@ -681,8 +787,8 @@ fun CombatScreen(
                             vlads.firstOrNull()
                         }
                     }
-                val casterCenterNorm = vladUnit?.let { resolveSingleTargetNorm(it.instanceId) }
-                val allyDrainOriginNorms = allyIds.mapNotNull { resolveSingleTargetNorm(it) }
+                val casterCenterNorm = vladUnit?.let { resolveSingleTargetNorm(it.instanceId) ?: lastKnownUnitNorms[it.instanceId] }
+                val allyDrainOriginNorms = allyIds.mapNotNull { resolveSingleTargetNorm(it) ?: lastKnownUnitNorms[it] }
                 val allyTargetNames = allyIds.mapNotNull { id ->
                     knownUnitNames[id] ?: candidateBoard.find { it.instanceId == id }?.template?.name
                 }
@@ -710,16 +816,21 @@ fun CombatScreen(
                 )
             } else {
                 val (primaryNorm, extraNorms) = resolveTargetNorms(entry.card, entry.targetUnitId)
+                val fallbackDeadTargetNorm = entry.targetUnitId
+                    ?.split("|", ",")
+                    ?.firstOrNull { it.isNotBlank() }
+                    ?.let { lastKnownUnitNorms[it] }
                 val stackOriginNorm = lastStackCenterNorms.remove(entry.id)
                     ?: rectCenterToNorm(stackEntryBounds[entry.id])
                 newEvents += SpellSkillVfxEvent(
                     id = "vfx_${vfxSeq}_${entry.card.id}",
                     card = entry.card,
                     sourceIsPlayer = entry.sourceIsPlayer,
-                    targetCenterNorm = primaryNorm,
+                    targetCenterNorm = primaryNorm ?: fallbackDeadTargetNorm,
                     extraTargetNorms = extraNorms,
                     isSkill = entry.card.spellSpeed == SpellSpeed.SKILL,
-                    casterCenterNorm = stackOriginNorm
+                    casterCenterNorm = stackOriginNorm,
+                    targetResultLabel = resolveSpellResultLabel(entry.card, entry.sourceIsPlayer)
                 )
             }
         }
@@ -738,13 +849,15 @@ fun CombatScreen(
                         }
                         vfxSeq++
                         val (primaryNorm, extraNorms) = resolveTargetNorms(card, hintTarget)
+                        val fallbackDeadTargetNorm = hintTarget?.let { lastKnownUnitNorms[it] }
                         newEvents += SpellSkillVfxEvent(
                             id = "vfx_${vfxSeq}_${card.id}",
                             card = card,
                             sourceIsPlayer = true,
-                            targetCenterNorm = primaryNorm,
+                            targetCenterNorm = primaryNorm ?: fallbackDeadTargetNorm,
                             extraTargetNorms = extraNorms,
-                            isSkill = card.spellSpeed == SpellSpeed.SKILL
+                            isSkill = card.spellSpeed == SpellSpeed.SKILL,
+                            targetResultLabel = resolveSpellResultLabel(card, sourceIsPlayer = true)
                         )
                     }
                 }
@@ -760,12 +873,25 @@ fun CombatScreen(
                         handledEnemyIds[card.id] = remainingSkip - 1
                     } else {
                         vfxSeq++
+                        val inferredEnemySpellTargetNorm = when {
+                            card.targeting.scope == EffectScope.ENEMY_NEXUS ||
+                                card.targeting.scope == EffectScope.ALL_ENEMIES ->
+                                resolveSingleTargetNorm("PLAYER_NEXUS") ?: Offset(0.50f, 0.78f)
+                            card.targeting.targetSide == TargetSide.ALLY ->
+                                combat.enemyBoard.firstOrNull()?.let { resolveSingleTargetNorm(it.instanceId) }
+                                    ?: Offset(0.50f, 0.24f)
+                            else ->
+                                combat.playerBoard.maxByOrNull { it.power + it.health }
+                                    ?.let { resolveSingleTargetNorm(it.instanceId) }
+                                    ?: Offset(0.50f, 0.74f)
+                        }
                         newEvents += SpellSkillVfxEvent(
                             id = "vfx_${vfxSeq}_${card.id}",
                             card = card,
                             sourceIsPlayer = false,
-                            targetCenterNorm = null,
-                            isSkill = card.spellSpeed == SpellSpeed.SKILL
+                            targetCenterNorm = inferredEnemySpellTargetNorm,
+                            isSkill = card.spellSpeed == SpellSpeed.SKILL,
+                            targetResultLabel = resolveSpellResultLabel(card, sourceIsPlayer = false)
                         )
                     }
                 }
@@ -777,18 +903,29 @@ fun CombatScreen(
             "card_flame_eyed_caprine",
             "card_rhasa",
             "card_rumul",
-            "card_icevale_archer"
+            "card_icevale_archer",
+            "card_nghe_nhan",
+            "card_tiana_crownguard",
+            "card_shadow_assassin"
         )
         combat.playerBoard
             .filter { it.instanceId !in prevPlayerBoardIds && it.template.id in onSummonSkillCardIds }
             .forEach { u ->
+                val hintTargetId = lastPlayerTargetHint?.takeIf { it.first == u.template.id }?.second
+                if (lastPlayerTargetHint?.first == u.template.id) {
+                    lastPlayerTargetHint = null
+                }
+                val unitNorm = resolveSingleTargetNorm(u.instanceId)
+                val targetNorm = hintTargetId?.let { resolveSingleTargetNorm(it) ?: lastKnownUnitNorms[it] } ?: unitNorm
                 vfxSeq++
                 newEvents += SpellSkillVfxEvent(
                     id = "vfx_${vfxSeq}_${u.template.id}",
                     card = u.template,
                     sourceIsPlayer = true,
-                    targetCenterNorm = resolveSingleTargetNorm(u.instanceId),
-                    isSkill = true
+                    targetCenterNorm = targetNorm,
+                    casterCenterNorm = if (targetNorm != unitNorm) unitNorm else null,
+                    isSkill = true,
+                    targetResultLabel = resolveSpellResultLabel(u.template, sourceIsPlayer = true)
                 )
             }
         combat.enemyBoard
@@ -800,7 +937,8 @@ fun CombatScreen(
                     card = u.template,
                     sourceIsPlayer = false,
                     targetCenterNorm = resolveSingleTargetNorm(u.instanceId),
-                    isSkill = true
+                    isSkill = true,
+                    targetResultLabel = resolveSpellResultLabel(u.template, sourceIsPlayer = false)
                 )
             }
 
@@ -823,7 +961,7 @@ fun CombatScreen(
                 }
             }
             activeSpellVfx.addAll(groupedEvents)
-            while (activeSpellVfx.size > 4) {
+            while (activeSpellVfx.size > 6) {
                 activeSpellVfx.removeAt(0)
             }
         }
@@ -833,8 +971,24 @@ fun CombatScreen(
                 lastStackCenterNorms[entry.id] = norm
             }
         }
-        combat.playerBoard.forEach { knownUnitNames[it.instanceId] = it.template.name }
-        combat.enemyBoard.forEach { knownUnitNames[it.instanceId] = it.template.name }
+        combat.playerBoard.forEach { u ->
+            knownUnitNames[u.instanceId] = u.template.name
+            resolveSingleTargetNorm(u.instanceId)?.let { norm ->
+                lastKnownUnitNorms[u.instanceId] = norm
+                if (combat.attackingUnitIds.isNotEmpty()) {
+                    lastCombatUnitCenterNorms[u.instanceId] = norm
+                }
+            }
+        }
+        combat.enemyBoard.forEach { u ->
+            knownUnitNames[u.instanceId] = u.template.name
+            resolveSingleTargetNorm(u.instanceId)?.let { norm ->
+                lastKnownUnitNorms[u.instanceId] = norm
+                if (combat.attackingUnitIds.isNotEmpty()) {
+                    lastCombatUnitCenterNorms[u.instanceId] = norm
+                }
+            }
+        }
         prevSpellStackSnapshot = combat.spellStack
         prevPlayerGraveyardSize = combat.playerGraveyard.size
         prevEnemyGraveyardSize = combat.enemyGraveyard.size
@@ -933,7 +1087,7 @@ fun CombatScreen(
             val hitPlayerNexus = pointer != null && playerNexusBounds.inflate(targetHitPadPx).contains(pointer)
 
             val spec = card.template.targeting
-            val (validEnemyIds, validAllyIds) = CombatEngine.getValidSpellTargetIds(c, card.template)
+            val (validEnemyIds, validAllyIds) = CombatEngine.getValidSpellTargetIds(c, card)
             val validHitEnemyId = hitEnemyId?.takeIf { it in validEnemyIds }
             val validHitAllyId = hitAllyId?.takeIf { it in validAllyIds }
 
@@ -1480,11 +1634,27 @@ fun CombatScreen(
             val rawPair = "${pendingMultiAllyIds.joinToString(",")}|$finalTarget"
             if (activeHuyetThuatSubSpell != null) "${activeHuyetThuatSubSpell.id}|$rawPair" else rawPair
         }
-        val activePendingValidTargets = remember(activeTargetTemplate, combat.enemyBoard, combat.playerBoard) {
-            if (activeTargetTemplate != null) {
-                CombatEngine.getValidSpellTargetIds(combat, activeTargetTemplate)
-            } else {
-                emptySet<String>() to emptySet()
+        val targetHandCard = pendingTargetCard
+        val activePendingValidTargets = remember(
+            activeHuyetThuatSubSpell,
+            targetHandCard,
+            combat.enemyBoard,
+            combat.playerBoard,
+            combat.playerCardsPlayedThisRound,
+            combat.activePowers,
+            combat.equippedRelics,
+            combat.leveledUpPlayerChampionIds,
+            combat.playerMistStatBonus,
+            combat.playerViegoStatBonus,
+            combat.playerLurkBonus,
+            combat.playerDrawPile.size
+        ) {
+            when {
+                activeHuyetThuatSubSpell != null ->
+                    CombatEngine.getValidSpellTargetIds(combat, activeHuyetThuatSubSpell)
+                targetHandCard != null ->
+                    CombatEngine.getValidSpellTargetIds(combat, targetHandCard)
+                else -> emptySet<String>() to emptySet()
             }
         }
         val highlightedTargetEnemyIds by remember(
@@ -1685,7 +1855,7 @@ fun CombatScreen(
                     pendingReplaceCard = null
                     pendingReplaceUnitId = null
                 } else {
-                    val (validEnemies, validAllies) = CombatEngine.getValidSpellTargetIds(combat, activeReplaceCard.template)
+                    val (validEnemies, validAllies) = CombatEngine.getValidSpellTargetIds(combat, activeReplaceCard)
                     val remainingAllies = validAllies - unit.instanceId
                     val noRemainingTarget = when {
                         activeReplaceCard.template.effectType == CardEffectType.VLADIMIR_CRIMSON_PACT ->
@@ -2873,6 +3043,17 @@ fun CombatScreen(
                 .zIndex(74f)
         )
 
+        // Combat Attack, Clash, Overwhelm & Strike VFX Overlay (non-touch-blocking)
+        CombatStrikeEffectOverlay(
+            events = activeCombatStrikes,
+            onFinished = { finishedId ->
+                activeCombatStrikes.removeAll { it.id == finishedId }
+            },
+            modifier = Modifier
+                .fillMaxSize()
+                .zIndex(75f)
+        )
+
         // Tahm Kench Lv2 Obliterate Enemies & Release Allies Board VFX Overlay
         TahmFeastReleaseOverlay(
             events = activeTahmFeastVfx,
@@ -2882,7 +3063,7 @@ fun CombatScreen(
             },
             modifier = Modifier
                 .fillMaxSize()
-                .zIndex(75f)
+                .zIndex(76f)
         )
 
         // Champion Level-Up (Lv2) Showcase Overlay Animation

@@ -544,15 +544,15 @@ internal fun BoxScope.CenterTurnPhaseBannerOverlay(
 
     LaunchedEffect(centerBannerSeq) {
         if (centerBannerLabel != null) {
-            kotlinx.coroutines.delay(1050L)
+            kotlinx.coroutines.delay(1180L)
             centerBannerLabel = null
         }
     }
 
     AnimatedVisibility(
         visible = centerBannerLabel != null,
-        enter = fadeIn(tween(140)) + scaleIn(initialScale = 0.88f, animationSpec = tween(160)),
-        exit = fadeOut(tween(220)) + scaleOut(targetScale = 0.95f, animationSpec = tween(200)),
+        enter = fadeIn(tween(160)) + scaleIn(initialScale = 0.88f, animationSpec = tween(180)),
+        exit = fadeOut(tween(240)) + scaleOut(targetScale = 0.95f, animationSpec = tween(220)),
         modifier = Modifier
             .align(Alignment.Center)
             .zIndex(72f)

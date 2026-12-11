@@ -736,6 +736,36 @@ internal fun summonPlayerUnit(
                 }
             }
         }
+        "card_nghe_nhan" -> {
+            if (!suppressSkill) {
+                val liveArtisan = s.playerBoard.find { it.instanceId == unitId }
+                if (liveArtisan != null && !liveArtisan.isSilenced) {
+                    val eligibleEnemies = s.enemyBoard.filter {
+                        it.template.type != CardType.LANDMARK &&
+                            it.effectivePower < liveArtisan.effectivePower
+                    }
+                    val chosenEnemy = if (targetUnitId != null) {
+                        eligibleEnemies.find { it.instanceId == targetUnitId }
+                    } else {
+                        eligibleEnemies.maxWithOrNull(
+                            compareBy<UnitOnBoard> { it.effectivePower }.thenBy { it.health }
+                        )
+                    }
+                    if (chosenEnemy != null) {
+                        logs.add("Nghệ Nhân chọn ${chosenEnemy.template.name} để Thu Về tay địch!")
+                        s = CombatResolutionEngine.recallUnit(
+                            state = s,
+                            unitId = chosenEnemy.instanceId,
+                            isEnemy = true,
+                            isSpell = false,
+                            fromAllyEffect = false,
+                            logs = logs,
+                            causedByPlayer = true
+                        )
+                    }
+                }
+            }
+        }
     }
 
     s = grantFleetfeatherChallengerOnSummon(s, newlySummonedId = unit.instanceId, forPlayer = true)
@@ -1505,6 +1535,33 @@ internal fun summonEnemyUnitFromPool(
                 }
             }
         }
+        "card_nghe_nhan" -> {
+            if (!suppressSkill) {
+                val liveArtisan = s.enemyBoard.find { it.instanceId == unitId }
+                if (liveArtisan != null && !liveArtisan.isSilenced) {
+                    val chosenPlayerUnit = s.playerBoard
+                        .filter {
+                            it.template.type != CardType.LANDMARK &&
+                                it.effectivePower < liveArtisan.effectivePower
+                        }
+                        .maxWithOrNull(
+                            compareBy<UnitOnBoard> { it.effectivePower }.thenBy { it.health }
+                        )
+                    if (chosenPlayerUnit != null) {
+                        logs.add("Nghệ Nhân của địch chọn ${chosenPlayerUnit.template.name} để Thu Về tay bạn!")
+                        s = CombatResolutionEngine.recallUnit(
+                            state = s,
+                            unitId = chosenPlayerUnit.instanceId,
+                            isEnemy = false,
+                            isSpell = false,
+                            fromAllyEffect = false,
+                            logs = logs,
+                            causedByPlayer = false
+                        )
+                    }
+                }
+            }
+        }
     }
 
     if (s.championId == "champ_tryndamere" &&
@@ -1843,6 +1900,33 @@ private fun applyCopySummonBoardAndUnitTriggers(
                             })
                         }
                     }
+                }
+            }
+        }
+        "card_nghe_nhan" -> {
+            val curBoard = if (forPlayer) s.playerBoard else s.enemyBoard
+            val oppBoard = if (forPlayer) s.enemyBoard else s.playerBoard
+            val liveArtisan = curBoard.find { it.instanceId == copyId }
+            if (liveArtisan != null && !liveArtisan.isSilenced) {
+                val chosenOpp = oppBoard
+                    .filter {
+                        it.template.type != CardType.LANDMARK &&
+                            it.effectivePower < liveArtisan.effectivePower
+                    }
+                    .maxWithOrNull(
+                        compareBy<UnitOnBoard> { it.effectivePower }.thenBy { it.health }
+                    )
+                if (chosenOpp != null) {
+                    logs.add("Nghệ Nhân chọn ${chosenOpp.template.name} để Thu Về tay!")
+                    s = CombatResolutionEngine.recallUnit(
+                        state = s,
+                        unitId = chosenOpp.instanceId,
+                        isEnemy = forPlayer,
+                        isSpell = false,
+                        fromAllyEffect = false,
+                        logs = logs,
+                        causedByPlayer = forPlayer
+                    )
                 }
             }
         }

@@ -159,7 +159,7 @@ private fun PlayerCardDrawItem(
     onFinished: (String, String) -> Unit
 ) {
     val progress = remember(event.id) { Animatable(0f) }
-    val durationMs = if (event.isOpeningHand) 520 else 760
+    val durationMs = if (event.isOpeningHand) 580 else 845
 
     LaunchedEffect(event.id) {
         if (event.delayMs > 0L) {
@@ -430,7 +430,7 @@ private fun EnemyCardDrawItem(
         }
         progress.animateTo(
             targetValue = 1f,
-            animationSpec = tween(durationMillis = 440, easing = FastOutSlowInEasing)
+            animationSpec = tween(durationMillis = 490, easing = FastOutSlowInEasing)
         )
         onFinished(event.id)
     }

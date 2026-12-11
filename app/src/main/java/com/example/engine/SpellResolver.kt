@@ -32,6 +32,9 @@ internal object SpellResolver {
     fun requiredPlayerTargetCount(card: CardTemplate): Int =
         com.example.engine.requiredPlayerTargetCount(card)
 
+    fun getValidSpellTargetIds(state: CombatState, card: HandCardInstance): Pair<Set<String>, Set<String>> =
+        com.example.engine.getValidSpellTargetIds(state, card)
+
     fun getValidSpellTargetIds(state: CombatState, card: CardTemplate): Pair<Set<String>, Set<String>> =
         com.example.engine.getValidSpellTargetIds(state, card)
 

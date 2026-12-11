@@ -16,6 +16,8 @@ import com.example.model.Keyword
 import com.example.model.Rarity
 import com.example.model.Region
 import com.example.model.SpellSpeed
+import com.example.model.TargetSide
+import com.example.model.TargetType
 import com.example.model.UnitOnBoard
 import com.example.ui.components.cardPortraitRes
 import com.example.ui.components.championPortraitRes
@@ -88,7 +90,7 @@ class ZedChampionUnitTest {
                 DeckCardEntry("card_quy_du_bong_toi", 2),
                 DeckCardEntry("card_dau_hieu_xuan_sang", 2),
                 DeckCardEntry("card_hau_dai_vien", 2),
-                DeckCardEntry("card_linh_canh_greenglade", 2),
+                DeckCardEntry("card_nghe_nhan", 2),
                 DeckCardEntry("card_dau_an_tu_than", 2),
                 DeckCardEntry("card_ren_hac_dao", 2),
                 DeckCardEntry("card_binh_minh_va_hoang_hon", 2)
@@ -641,6 +643,18 @@ class ZedChampionUnitTest {
         assertEquals("YORDLE", greenglade.resolvedSubtype)
         assertEquals(Rarity.COMMON, greenglade.rarity)
 
+        val ngheNhan = CardCatalog.getCard("card_nghe_nhan")
+        assertEquals("Nghệ Nhân", ngheNhan.name)
+        assertEquals(Region.IONIA, ngheNhan.region)
+        assertEquals(CardType.UNIT, ngheNhan.type)
+        assertEquals(3, ngheNhan.cost)
+        assertEquals(3, ngheNhan.basePower)
+        assertEquals(2, ngheNhan.baseHealth)
+        assertEquals(Rarity.RARE, ngheNhan.rarity)
+        assertEquals(TargetType.UNIT, ngheNhan.targeting.targetType)
+        assertEquals(TargetSide.ENEMY, ngheNhan.targeting.targetSide)
+        assertTrue(ngheNhan.targeting.allowFewerTargets)
+
         val herald = CardCatalog.getCard("card_dau_hieu_xuan_sang")
         assertEquals("Dấu Hiệu Xuân Sang", herald.name)
         assertEquals(Region.IONIA, herald.region)
@@ -674,6 +688,7 @@ class ZedChampionUnitTest {
             "card_ao_ma",
             "card_binh_minh_va_hoang_hon",
             "card_linh_canh_greenglade",
+            "card_nghe_nhan",
             "card_dau_hieu_xuan_sang",
             "card_qua_khu_den_toi",
             "card_hau_dai_vien"
@@ -684,7 +699,7 @@ class ZedChampionUnitTest {
             assertNotNull(res)
             res!!
         }
-        assertEquals(9, drawables.toSet().size)
+        assertEquals(10, drawables.toSet().size)
         assertEquals(cardPortraitRes("card_hau_dai_vien"), cardPortraitRes("skill_hau_dai_vien"))
         assertTrue(isFullFrameCardArt("skill_hau_dai_vien"))
     }
@@ -1108,5 +1123,229 @@ class ZedChampionUnitTest {
         s = SpellResolver.playCardFromHand(s, bearR5.instanceId, rng = Random(1))
         assertEquals(5, s.playerBoard.size)
         assertEquals(24, s.enemyNexusHp)
+    }
+
+    @Test
+    fun `nghe nhan targeting filters strictly to enemy units with lower attack and expands with hand buffs`() {
+        val artisanCard = RoundEngine.createHandInstance(CardCatalog.getCard("card_nghe_nhan"))
+        val buffedArtisanCard = artisanCard.copy(bonusPower = 1) // 4|2
+
+        val weakEnemy = UnitOnBoard(
+            instanceId = "e_weak",
+            template = CardCatalog.getCard("card_spiderling"), // 1|1
+            ownerIsPlayer = false,
+            power = 2,
+            health = 2,
+            maxHealth = 2,
+            keywords = emptySet()
+        )
+        val equalEnemy = UnitOnBoard(
+            instanceId = "e_equal",
+            template = CardCatalog.getCard("card_badgerbear"),
+            ownerIsPlayer = false,
+            power = 3,
+            health = 4,
+            maxHealth = 4,
+            keywords = emptySet()
+        )
+        val strongEnemy = UnitOnBoard(
+            instanceId = "e_strong",
+            template = CardCatalog.getCard("card_badgerbear"),
+            ownerIsPlayer = false,
+            power = 4,
+            health = 4,
+            maxHealth = 4,
+            keywords = emptySet()
+        )
+        val landmarkEnemy = UnitOnBoard(
+            instanceId = "e_landmark",
+            template = CardCatalog.getCard("card_tuy_tung_dong_bang"),
+            ownerIsPlayer = false,
+            power = 0,
+            health = 0,
+            maxHealth = 0,
+            keywords = emptySet(),
+            countdownRemaining = 4
+        )
+
+        val state = baseZedState(
+            enemyBoard = listOf(weakEnemy, equalEnemy, strongEnemy, landmarkEnemy)
+        ).copy(playerHand = listOf(artisanCard))
+
+        val (validBaseEnemies, validBaseAllies) = CombatEngine.getValidSpellTargetIds(state, artisanCard)
+        assertEquals(setOf("e_weak"), validBaseEnemies)
+        assertTrue(validBaseAllies.isEmpty())
+
+        val (validBuffedEnemies, _) = CombatEngine.getValidSpellTargetIds(state, buffedArtisanCard)
+        assertEquals(setOf("e_weak", "e_equal"), validBuffedEnemies)
+    }
+
+    @Test
+    fun `nghe nhan play and copy summon recall lower attack enemy to enemy hand`() {
+        val artisan1 = RoundEngine.createHandInstance(CardCatalog.getCard("card_nghe_nhan"))
+        val artisan2 = RoundEngine.createHandInstance(CardCatalog.getCard("card_nghe_nhan"))
+        val dawnDusk = RoundEngine.createHandInstance(CardCatalog.getCard("card_binh_minh_va_hoang_hon"))
+
+        val enemy1Atk = UnitOnBoard(
+            instanceId = "e_1",
+            template = CardCatalog.getCard("card_spiderling"),
+            ownerIsPlayer = false,
+            power = 1,
+            health = 1,
+            maxHealth = 1,
+            keywords = emptySet()
+        )
+        val enemy2Atk = UnitOnBoard(
+            instanceId = "e_2",
+            template = CardCatalog.getCard("card_linh_canh_greenglade"),
+            ownerIsPlayer = false,
+            power = 2,
+            health = 2,
+            maxHealth = 2,
+            keywords = emptySet()
+        )
+        val enemy4Atk = UnitOnBoard(
+            instanceId = "e_4",
+            template = CardCatalog.getCard("card_badgerbear"),
+            ownerIsPlayer = false,
+            power = 4,
+            health = 4,
+            maxHealth = 4,
+            keywords = emptySet()
+        )
+
+        // Playing Nghệ Nhân choosing e_2 recalls e_2 to enemy hand
+        var s = baseZedState(
+            enemyBoard = listOf(enemy1Atk, enemy2Atk, enemy4Atk)
+        ).copy(
+            playerMana = 10,
+            playerHand = listOf(artisan1, artisan2, dawnDusk)
+        )
+        s = SpellResolver.playCardFromHand(s, artisan1.instanceId, targetUnitId = "e_2", rng = Random(7))
+        assertEquals(1, s.playerBoard.count { it.template.id == "card_nghe_nhan" })
+        assertFalse(s.enemyBoard.any { it.instanceId == "e_2" })
+        assertTrue(s.enemyHand.any { it.id == "card_linh_canh_greenglade" })
+        assertTrue(s.enemyBoard.any { it.instanceId == "e_1" })
+        assertTrue(s.enemyBoard.any { it.instanceId == "e_4" })
+
+        // Explicitly passing invalid higher-attack target does NOT recall it
+        s = s.copy(priorityHolder = PriorityHolder.PLAYER)
+        s = SpellResolver.playCardFromHand(s, artisan2.instanceId, targetUnitId = "e_4", rng = Random(7))
+        assertEquals(2, s.playerBoard.count { it.template.id == "card_nghe_nhan" })
+        assertTrue(s.enemyBoard.any { it.instanceId == "e_4" })
+        assertTrue(s.enemyBoard.any { it.instanceId == "e_1" })
+
+        // Summoning copies of Nghệ Nhân via Bình Minh Và Hoàng Hôn also triggers recall on eligible enemy
+        val firstArtisanId = s.playerBoard.first { it.template.id == "card_nghe_nhan" }.instanceId
+        s = s.copy(priorityHolder = PriorityHolder.PLAYER)
+        s = SpellResolver.playCardFromHand(s, dawnDusk.instanceId, targetUnitId = firstArtisanId, rng = Random(7))
+        s = SpellResolver.resolveSpellStack(s, Random(7))
+        assertEquals(4, s.playerBoard.count { it.template.id == "card_nghe_nhan" })
+        assertFalse(s.enemyBoard.any { it.instanceId == "e_1" })
+        assertTrue(s.enemyHand.any { it.id == "card_spiderling" })
+        assertTrue(s.enemyBoard.any { it.instanceId == "e_4" })
+    }
+
+    @Test
+    fun `zed lv20 deck attaches items to all 8 non-champion cards using common and 3 rare items while keeping zed unequipped`() {
+        val champ = CardCatalog.getChampion("champ_zed")
+
+        // Lv 19 and below keep baseDeck clean
+        val lv19Deck = CardCatalog.applyLevelDeckItems("champ_zed", champ.baseDeck, 19)
+        assertTrue(lv19Deck.all { it.attachedItemIds.isEmpty() })
+
+        // Lv 20+ equips all 8 non-Zed cards and leaves card_zed unequipped
+        val lv20Deck = CardCatalog.applyLevelDeckItems("champ_zed", champ.baseDeck, 20)
+        val byCardId = lv20Deck.associateBy { it.cardId }
+
+        assertTrue(byCardId.getValue("card_zed").attachedItemIds.isEmpty())
+        assertEquals(listOf("item_elixir_of_skill"), byCardId.getValue("card_ao_ma").attachedItemIds)
+        assertEquals(listOf("item_common_coralcrush_gauntlets"), byCardId.getValue("card_quy_du_bong_toi").attachedItemIds)
+        assertEquals(listOf("item_common_locket_iron_solari"), byCardId.getValue("card_dau_hieu_xuan_sang").attachedItemIds)
+        assertEquals(listOf("item_shadow_totem_rare"), byCardId.getValue("card_hau_dai_vien").attachedItemIds)
+        assertEquals(listOf("item_phage"), byCardId.getValue("card_nghe_nhan").attachedItemIds)
+        assertEquals(listOf("item_mana_potion_cost"), byCardId.getValue("card_dau_an_tu_than").attachedItemIds)
+        assertEquals(listOf("item_common_serrated_dirk", "item_studded_leather"), byCardId.getValue("card_ren_hac_dao").attachedItemIds)
+        assertEquals(listOf("item_tear_of_the_goddess"), byCardId.getValue("card_binh_minh_va_hoang_hon").attachedItemIds)
+
+        // Verify rarity distribution: only COMMON and 3 RARE items (no EPIC/LEGENDARY)
+        val allAttachedItems = lv20Deck.flatMap { it.attachedItemIds }.map { CardCatalog.getItem(it) }
+        assertEquals(9, allAttachedItems.size)
+        assertTrue(allAttachedItems.all { it.rarity == Rarity.COMMON || it.rarity == Rarity.RARE })
+        assertEquals(3, allAttachedItems.count { it.rarity == Rarity.RARE })
+
+        // Functional check: Lv20 Nghệ Nhân (+2|+2 -> 5|4) recalls 4-Atk enemy; Hậu Đài Viên spawns copy; spell discounts apply
+        val artisanEntry = byCardId.getValue("card_nghe_nhan")
+        val stagehandEntry = byCardId.getValue("card_hau_dai_vien")
+        val deathMarkEntry = byCardId.getValue("card_dau_an_tu_than")
+        val dawnDuskEntry = byCardId.getValue("card_binh_minh_va_hoang_hon")
+        val renEntry = byCardId.getValue("card_ren_hac_dao")
+        val heraldEntry = byCardId.getValue("card_dau_hieu_xuan_sang")
+        val fiendEntry = byCardId.getValue("card_quy_du_bong_toi")
+
+        val handFromEntry: (DeckCardEntry) -> com.example.model.HandCardInstance = { e ->
+            val tmpl = CardCatalog.getCard(e.cardId)
+            val items = e.attachedItemIds.map { CardCatalog.getItem(it) }
+            RoundEngine.createHandInstance(tmpl).copy(
+                attachedItems = items,
+                effectiveCost = maxOf(0, tmpl.cost - items.sumOf { it.costReduction }),
+                bonusPower = items.sumOf { it.bonusPower },
+                bonusHealth = items.sumOf { it.bonusHealth },
+                extraKeywords = items.flatMap { it.allGrantedKeywords }.toSet()
+            )
+        }
+        val artisanHand = handFromEntry(artisanEntry)
+        val stagehandHand = handFromEntry(stagehandEntry)
+        val deathMarkHand = handFromEntry(deathMarkEntry)
+        val dawnDuskHand = handFromEntry(dawnDuskEntry)
+        val renHand = handFromEntry(renEntry)
+        val heraldHand = handFromEntry(heraldEntry)
+        val fiendHand = handFromEntry(fiendEntry)
+
+        val ghostEntry = byCardId.getValue("card_ao_ma")
+        val ghostHand = handFromEntry(ghostEntry)
+
+        val enemy4Atk = UnitOnBoard("e_4", CardCatalog.getCard("card_badgerbear"), ownerIsPlayer = false, power = 4, health = 4, maxHealth = 4, keywords = emptySet())
+        var s = baseZedState(enemyBoard = listOf(enemy4Atk)).copy(
+            playerMana = 10,
+            playerHand = listOf(artisanHand, stagehandHand, deathMarkHand, dawnDuskHand, renHand, heraldHand, fiendHand, ghostHand)
+        )
+        assertEquals(2, s.effectivePlayCost(deathMarkHand))
+        assertEquals(4, s.effectivePlayCost(dawnDuskHand))
+        val (validEnemies, _) = CombatEngine.getValidSpellTargetIds(s, artisanHand)
+        assertTrue("Lv20 Nghe Nhan (5|4) should be able to target 4-Atk enemy", validEnemies.contains("e_4"))
+
+        s = SpellResolver.playCardFromHand(s, artisanHand.instanceId, targetUnitId = "e_4", rng = Random(11))
+        val artisanBoard = s.playerBoard.first { it.template.id == "card_nghe_nhan" }
+        assertEquals(5, artisanBoard.power)
+        assertEquals(4, artisanBoard.health)
+        assertFalse(s.enemyBoard.any { it.instanceId == "e_4" })
+
+        s = s.copy(playerMana = 10, priorityHolder = PriorityHolder.PLAYER)
+        s = SpellResolver.playCardFromHand(s, stagehandHand.instanceId, targetUnitId = null, rng = Random(11))
+        assertEquals(2, s.playerBoard.count { it.template.id == "card_hau_dai_vien" })
+
+        s = s.copy(playerMana = 10, priorityHolder = PriorityHolder.PLAYER)
+        s = SpellResolver.playCardFromHand(s, renHand.instanceId, rng = Random(11))
+        val renBoard = s.playerBoard.first { it.template.id == "card_ren_hac_dao" }
+        assertEquals(5, renBoard.power)
+        assertEquals(4, renBoard.health)
+        assertTrue(renBoard.keywords.contains(Keyword.CHALLENGER))
+        assertTrue(renBoard.keywords.contains(Keyword.QUICK_ATTACK))
+
+        s = s.copy(playerMana = 10, priorityHolder = PriorityHolder.PLAYER)
+        s = SpellResolver.playCardFromHand(s, heraldHand.instanceId, rng = Random(11))
+        assertTrue(s.playerBoard.first { it.template.id == "card_dau_hieu_xuan_sang" }.hasBarrier)
+
+        s = s.copy(playerMana = 10, priorityHolder = PriorityHolder.PLAYER)
+        s = SpellResolver.playCardFromHand(s, fiendHand.instanceId, rng = Random(11))
+        assertTrue(s.playerBoard.first { it.template.id == "card_quy_du_bong_toi" }.keywords.contains(Keyword.OVERWHELM))
+
+        val handCountBeforeGhost = s.playerHand.size
+        s = s.copy(playerMana = 10, priorityHolder = PriorityHolder.PLAYER)
+        s = SpellResolver.playCardFromHand(s, ghostHand.instanceId, targetUnitId = renBoard.instanceId, rng = Random(11))
+        assertTrue(s.playerBoard.first { it.instanceId == renBoard.instanceId }.keywords.contains(Keyword.ELUSIVE))
+        // Playing Ghost removes 1 card from hand and draws 1 card via Elixir of Skill -> net hand size unchanged
+        assertEquals(handCountBeforeGhost, s.playerHand.size)
     }
 }
